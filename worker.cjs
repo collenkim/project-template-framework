@@ -12,7 +12,7 @@ async function run(){
  const pass=require('node:util').isDeepStrictEqual(expected,actual)
  assertions.push({artifact:sha(manifest).slice(0,24),task:c.task,step:c.step,condition,test,expected,actual,status:pass?'PASS':'FAIL'})
  }
- let result
+ let result,browserInfo
  if(spec.script==='builtin'){
  const m=model()
  if(id==='structure'){
@@ -30,10 +30,10 @@ async function run(){
  try{const r=json(process.env.LOCALAPPDATA+'/AgentBrowserRuntime/state.json')
  session=await require(r.release+'/automation-client.cjs').open(site)}
  catch(e){ok(false,'BROWSER_UNAVAILABLE',id,'Linux Chromium',e.message)}
- try{return await fn(session)}finally{await session.close()}
+ try{browserInfo=await session.ev('navigator.userAgent');return await fn(session)}finally{await session.close()}
  }
  result=await require(process.cwd()+'/'+spec.script)({...ctx,args,ok,confirm,read,json,write,browser})
  }
- if(result!==undefined)write(dir+'/result.json',{...result,assertions,conditions:[...new Set(assertions.map(a=>a.condition))]})
+ if(result!==undefined)write(dir+'/result.json',{...result,browser:browserInfo,assertions,conditions:[...new Set(assertions.map(a=>a.condition))]})
 }
 run().catch(e=>{write(ctx.dir+'/error.json',{assertions,code:e.code||'SCRIPT_EXIT',message:'검사 실패 · '+e.message,location:e.location,expected:e.expected,actual:e.actual});console.error(e.stack);process.exitCode=1})

@@ -8,7 +8,7 @@ function inputs(){
 }
 function model(){
  const c=config(),l=lock(c),paths=inputs(),hash=sha(paths)
- ok(sha(json('docs.lock'))===sha(l),'LOCK','docs.lock','설치본과 일치하는 명시적 잠금',l.tool.hash)
+ ok(require('node:util').isDeepStrictEqual(json('docs.lock'),l),'LOCK','docs.lock','설치본과 일치하는 명시적 잠금',l.tool.hash)
  const schemas={...require('./schema.json').kinds},plugins=[],docs={},pending={},checks={},outputs={},conditions={}
  const addCheck=(id,kind,after=[],extra={})=>{
  ok(valid(id)&&!checks[id],'CHECK_ID',id,'고유 검사',id)

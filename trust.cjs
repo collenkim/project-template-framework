@@ -1,0 +1,52 @@
+const crypto=require('node:crypto')
+const {fs,p,ok,exists,git,sha,uid,json,read}=require('./base.cjs')
+
+// 기록 파일과 다른 경계에 있는 키로 용도와 대상까지 묶는다.
+function atomic(file,data){
+ fs.mkdirSync(p.dirname(file),{recursive:true})
+ const tmp=file+'.'+uid()+'.tmp'
+ fs.writeFileSync(tmp,JSON.stringify(data,null,2)+'\n',{flag:'wx',flush:true})
+ fs.renameSync(tmp,file)
+}
+function keyPath(){
+ const external=process.env.PROJECT_DOCS_SIGNING_KEY
+ if(external){
+  ok(p.isAbsolute(external)&&fs.existsSync(external),'KEY',external,'외부 개인키','없음')
+  return external
+ }
+ return git('rev-parse','--git-path','project-docs/signing.pem')
+}
+let cached
+function keys(create){
+ if(cached)return cached
+ const file=keyPath()
+ if(create&&!exists(file)&&!process.env.PROJECT_DOCS_PUBLIC_KEY){
+  fs.mkdirSync(p.dirname(file),{recursive:true})
+  const pair=crypto.generateKeyPairSync('ed25519')
+  try{
+   fs.writeFileSync(file,pair.privateKey.export({format:'pem',type:'pkcs8'}),{flag:'wx',mode:0o600,flush:true})
+  }catch(e){if(e.code!=='EEXIST')throw e}
+ }
+ const publicKey=crypto.createPublicKey(read(process.env.PROJECT_DOCS_PUBLIC_KEY||file))
+ const fingerprint=sha(publicKey.export({format:'der',type:'spki'}))
+ return cached={file,publicKey,fingerprint}
+}
+function payload(purpose,data){return Buffer.from(JSON.stringify(['project-docs/v1',purpose,data]))}
+function signed(purpose,data){
+ const {file,publicKey,fingerprint}=keys(true)
+ const body=payload(purpose,data)
+ const signature=crypto.sign(null,body,read(file))
+ ok(crypto.verify(null,body,publicKey,signature),'KEY_PAIR',purpose,'일치하는 승인 키','불일치')
+ return {...data,proof:{fingerprint,signature:signature.toString('base64')}}
+}
+function check(purpose,record){
+ const {proof,...data}=record
+ const {publicKey,fingerprint}=keys(false)
+ ok(proof?.fingerprint===fingerprint&&typeof proof.signature==='string'&&
+  crypto.verify(null,payload(purpose,data),publicKey,Buffer.from(proof.signature,'base64')),
+  'SIGNATURE',purpose,'유효한 전자 서명','서명 불일치')
+ return data
+}
+function save(file,purpose,data){atomic(file,signed(purpose,data))}
+function load(file,purpose){return check(purpose,json(file))}
+module.exports={atomic,signed,check,save,load}

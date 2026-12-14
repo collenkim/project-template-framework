@@ -6,9 +6,9 @@ const validate=c=>run(c,['validate']),lock=c=>run(c,['lock']),report=(c,v)=>json
 section(1,'빈 설치 · 선택 유형과 도구 잠금')
 const tmp=lab+'/clean-'+base
 fs.mkdirSync(tmp)
-const npm='npm.cmd install --offline --ignore-scripts --no-audit --no-fund --cache cache ./project-template-framework-1.0.1.tgz ./project-docs-template-1.0.0.tgz'
+const npm='npm.cmd install --offline --ignore-scripts --no-audit --no-fund --cache cache ./project-template-framework-1.2.0.tgz ./project-docs-template-1.0.1.tgz'
 for(const f of fs.readdirSync(bundle).filter(x=>x.endsWith('.tgz')))fs.copyFileSync(bundle+'/'+f,tmp+'/'+f)
-const install=cp.spawnSync('cmd.exe',['/d','/c',npm],{cwd:tmp,encoding:'utf8',env:{...process.env,NODE_PATH:''}})
+const install=cp.spawnSync(process.platform==='win32'?'cmd.exe':'npm',process.platform==='win32'?['/d','/c',npm]:npm.split(' ').slice(1),{cwd:tmp,encoding:'utf8',env:{...process.env,NODE_PATH:''}})
 record(tmp,npm,install.status,install.stdout+install.stderr,'PASS')
 h.setPrefix(tmp)
 const blank=tmp+'/sample-docs'
