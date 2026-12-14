@@ -1,0 +1,26 @@
+{
+  "name": "project-template-framework",
+  "version": "1.0.0",
+  "private": true,
+  "engines": {
+    "node": ">=24"
+  },
+  "bin": {
+    "project-docs": "cli.cjs"
+  },
+  "files": [
+    "*.cjs",
+    "schema.json",
+    "ui",
+    "npm-shrinkwrap.json"
+  ],
+  "dependencies": {
+    "yaml": "2.9.1"
+  },
+  "bundledDependencies": [
+    "yaml"
+  ],
+  "scripts": {
+    "test": "node acceptance/run.cjs"
+  }
+}

@@ -1,0 +1,49 @@
+{
+  "version": "1.0.0",
+  "kinds": {
+    "glossary": [
+      "terms"
+    ],
+    "policy": [
+      "rule"
+    ],
+    "entity": [
+      "fields"
+    ],
+    "api-docs": [
+      "operations"
+    ],
+    "flow": [
+      "nodes"
+    ],
+    "view": [
+      "layout",
+      "actions",
+      "uses"
+    ],
+    "overview": [
+      "sections"
+    ],
+    "tech": [
+      "sections"
+    ],
+    "architecture": [
+      "sections"
+    ],
+    "service": [
+      "sections"
+    ],
+    "environment": [
+      "sections"
+    ],
+    "ia": [
+      "sections"
+    ],
+    "scenario": [
+      "sections"
+    ],
+    "handoff": [
+      "sections"
+    ]
+  }
+}
