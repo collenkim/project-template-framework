@@ -1,0 +1,319 @@
+const {
+  fs,
+  p,
+  cp,
+  sha,
+  now,
+  uid,
+  ok,
+  safe,
+  read,
+  json,
+  exists,
+  write,
+  hashes,
+  git,
+} = require('../shared/base.cjs')
+const { model } = require('../project/model.cjs')
+const { candidate, report } = require('../generation/site.cjs')
+const { plan, overlaps, coverage } = require('./selection.cjs')
+const trust = require('../shared/trust.cjs')
+function env() {
+  let browser
+  try {
+    const s = json(process.env.LOCALAPPDATA + '/AgentBrowserRuntime/state.json')
+    browser = [
+      s.status,
+      s.base_image,
+      s.package_sha256,
+      sha(read(s.release + '/automation-client.cjs')),
+    ]
+  } catch {
+    browser = '없음'
+  }
+  return {
+    node: process.version,
+    platform: process.platform,
+    arch: process.arch,
+    tz: Intl.DateTimeFormat().resolvedOptions().timeZone,
+    browser,
+    profile: process.env.PROJECT_DOCS_ENV || 'local',
+  }
+}
+function seal(r) {
+  const folder = safe('history/' + r.origin + '/checks/' + r.id)
+  return sha(hashes(folder)) === r.seal && json(folder + '/result.json').status === 'PASS'
+}
+function intact(r) {
+  try {
+    return r.status === 'PASS' && seal(r)
+  } catch {
+    return false
+  }
+}
+const keyFor = (m, a, id, environment, results) =>
+  sha([
+    m.c.project,
+    m.hash,
+    m.l,
+    a.commit,
+    a.files,
+    m.checks[id],
+    environment,
+    m.checks[id].after.map((k) => results[k].seal),
+  ])
+async function execute(m, a, run, id, site, key) {
+  const spec = m.checks[id],
+    dir = safe('history/' + run + '/checks/' + id),
+    input = dir + '/input.json'
+  const started = now(),
+    command = ['worker.cjs', input, ...spec.args]
+  write(input, { dir, site, id, spec, manifest: a })
+  fs.mkdirSync(dir + '/tmp', { recursive: true })
+  const tmp = p.resolve(dir + '/tmp')
+  const proc = cp.spawn(process.execPath, [__dirname + '/worker.cjs', input, ...spec.args], {
+    windowsHide: true,
+    env: { ...process.env, TEMP: tmp, TMP: tmp, TMPDIR: tmp },
+    timeout: 90000,
+  })
+  let log = ''
+  for (const stream of [proc.stdout, proc.stderr])
+    stream.on('data', (b) => {
+      log += b
+    })
+  const exit = await new Promise((resolve) => {
+    proc.on('error', (e) => {
+      log += e
+      resolve(-1)
+    })
+    proc.on('close', (x) => resolve(x ?? -1))
+  })
+  write(dir + '/run.log', log)
+  const row = {
+    id,
+    artifact: sha(a).slice(0, 24),
+    origin: run,
+    started,
+    ended: now(),
+    command,
+    exit,
+    key,
+    dir,
+    mode: 'EXECUTED',
+    status: 'FAIL',
+  }
+  if (exit !== 0)
+    row.error = exists(dir + '/error.json')
+      ? json(dir + '/error.json')
+      : { code: 'EXIT', actual: exit }
+  else if (!exists(dir + '/result.json'))
+    row.error = { code: 'RESULT_MISSING', location: dir, expected: 'result.json', actual: null }
+  else
+    try {
+      const data = json(dir + '/result.json')
+      ok(
+        data.status === 'PASS' &&
+          Array.isArray(data.assertions) &&
+          Array.isArray(data.conditions) &&
+          data.conditions.every((x) => typeof x === 'string') &&
+          data.observed &&
+          typeof data.observed === 'object',
+        'RESULT_FORMAT',
+        id,
+        'PASS, conditions, observed',
+        data,
+      )
+      Object.assign(row, {
+        status: 'PASS',
+        assertions: data.assertions,
+        conditions: data.conditions,
+        observed: data.observed,
+        browser: data.browser,
+        seal: sha(hashes(dir)),
+      })
+      const failed = data.assertions.find((x) => x.status === 'FAIL')
+      if (failed) {
+        row.status = 'FAIL'
+        row.error = { code: 'ASSERTION_FAIL', ...failed }
+      }
+    } catch (e) {
+      row.error = { code: 'RESULT_FORMAT', message: e.message }
+    }
+  if (row.error?.assertions) row.assertions = row.error.assertions
+  if (row.error?.code === 'BROWSER_UNAVAILABLE') row.status = 'NOT_RUN'
+  return row
+}
+async function verify(m, opt) {
+  const artifact = opt.artifact,
+    a = candidate(artifact, m),
+    run = uid(),
+    dir = 'history/' + run,
+    { partial, ids } = plan(m, opt)
+  const environment = env(),
+    started = now(),
+    rows = {},
+    running = new Map(),
+    todo = new Set(ids)
+  for (const id of m.sequence)
+    if (!todo.has(id))
+      rows[id] = {
+        id,
+        scope: 'EXCLUDED',
+        reason: m.active(id) ? '부분 검사 범위 밖' : '비활성 유형 ' + m.checks[id].kind,
+      }
+  async function one(id) {
+    const key = keyFor(m, a, id, environment, rows),
+      f = 'history/cache/' + key + '.json'
+    if (!opt.fresh && exists(f))
+      try {
+        const prior = trust.load(f, 'cache/' + key)
+        if (
+          prior.key === key &&
+          prior.id === id &&
+          intact(prior) &&
+          sha(prior) === read(f + '.sha256')
+        )
+          return { ...prior, mode: 'REUSED' }
+      } catch {}
+    const r = await execute(m, a, run, id, 'dist/candidates/' + artifact + '/site', key)
+    if (
+      r.status === 'PASS' &&
+      Object.values(coverage(m, { [id]: r }))
+        .filter((c) => c.check === id)
+        .every((c) => c.status === 'PASS')
+    ) {
+      trust.save(f, 'cache/' + key, r)
+      write(f + '.sha256', sha(r))
+    }
+    return r
+  }
+  while (todo.size || running.size) {
+    for (const id of todo) {
+      const s = m.checks[id]
+      if (s.after.some((k) => !rows[k])) continue
+      const blocked = s.after.find((k) => rows[k].status !== 'PASS')
+      if (blocked) {
+        rows[id] = { id, status: 'NOT_RUN', reason: '선행 실패 ' + blocked }
+        todo.delete(id)
+        continue
+      }
+      if (running.size >= 2 || [...running.keys()].some((k) => overlaps(s, m.checks[k]))) continue
+      todo.delete(id)
+      running.set(
+        id,
+        one(id).then((r) => {
+          rows[id] = r
+          running.delete(id)
+        }),
+      )
+    }
+    if (running.size) await Promise.race(running.values())
+  }
+  const conditions = coverage(m, rows),
+    unmet = Object.values(conditions).filter(
+      (v) => v.status !== 'PASS' && (!partial || ids.includes(v.check)),
+    )
+  let status = ids.every((k) => rows[k].status === 'PASS') && !unmet.length ? 'PASS' : 'FAIL'
+  try {
+    candidate(artifact, model())
+    if (sha(env()) !== sha(environment)) status = 'STALE'
+  } catch {
+    status = 'STALE'
+  }
+  const selection = Object.fromEntries(
+    ids.map((k) => [
+      k,
+      !partial
+        ? '게시 필수'
+        : opt.scenario === k
+          ? '명시 요청'
+          : (m.c.review || ['structure']).includes(k)
+            ? '검토 필수'
+            : '영향 또는 선행',
+    ]),
+  )
+  const obj = {
+    selection,
+    project: m.c.project,
+    run,
+    artifact,
+    started,
+    ended: now(),
+    environment,
+    baseline: opt.base || opt.baseline,
+    partial,
+    status,
+    selected: ids,
+    rows,
+    conditions,
+    unmet,
+  }
+  report(
+    dir,
+    '검증 기록 · ' + status,
+    obj,
+    '../../dist/candidates/' + artifact + '/site/index.html',
+  )
+  if (!partial) {
+    const ref = 'history/verified/' + artifact + '.json'
+    const receipt = trust.signed('verified/' + artifact, { run, hash: sha(obj) })
+    trust.atomic(ref, receipt)
+    trust.atomic(git('rev-parse', '--git-path', 'project-docs/latest/' + artifact), {
+      run,
+      hash: sha(receipt),
+    })
+  }
+  if (status !== 'PASS') process.exitCode = 1
+  return {
+    run,
+    artifact,
+    status,
+    rows: Object.fromEntries(
+      ids.map((id) => [id, rows[id].error || rows[id].mode || rows[id].reason]),
+    ),
+    unmet,
+  }
+}
+function verified(m, id, a) {
+  const ref = 'history/verified/' + id + '.json'
+  ok(exists(ref), 'UNVERIFIED', id, '전체 검사', '없음')
+  const receipt = json(ref),
+    { run, hash } = trust.check('verified/' + id, receipt)
+  const head = json(git('rev-parse', '--git-path', 'project-docs/latest/' + id))
+  ok(head.run === run && head.hash === sha(receipt), 'REPLAY', id, head.run, run)
+  const v = json(safe('history/' + run + '/report.json'))
+  ok(
+    sha(v) === hash &&
+      v.status === 'PASS' &&
+      !v.partial &&
+      v.artifact === id &&
+      sha(v.environment) === sha(env()),
+    'REPORT',
+    id,
+    '유효한 전체 검증',
+    v.status,
+  )
+  for (const k of m.sequence.filter(m.active)) {
+    const r = v.rows[k]
+    ok(
+      r &&
+        r.id === k &&
+        r.artifact === id &&
+        intact(r) &&
+        r.key === keyFor(m, a, k, v.environment, v.rows),
+      'EVIDENCE',
+      k,
+      '유효한 증거',
+      r?.dir,
+    )
+  }
+  ok(
+    Object.values(coverage(m, v.rows)).every((c) => c.status === 'PASS'),
+    'CONDITION_NOT_RUN',
+    id,
+    '모든 조건',
+    '미확인',
+  )
+  return v
+}
+module.exports = { verify, verified, execute, env }

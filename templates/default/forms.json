@@ -1,0 +1,71 @@
+{
+  "glossary": {
+    "terms": {}
+  },
+  "policy": {
+    "rule": {}
+  },
+  "entity": {
+    "fields": {}
+  },
+  "api-docs": {
+    "operations": {}
+  },
+  "flow": {
+    "nodes": {}
+  },
+  "view": {
+    "layout": "detail",
+    "actions": {},
+    "uses": []
+  },
+  "overview": {
+    "sections": {
+      "목표": "",
+      "범위": ""
+    }
+  },
+  "tech": {
+    "sections": {
+      "환경": "",
+      "버전": ""
+    }
+  },
+  "architecture": {
+    "sections": {
+      "구성": "",
+      "연결": ""
+    }
+  },
+  "service": {
+    "sections": {
+      "책임": "",
+      "소유 데이터": ""
+    }
+  },
+  "environment": {
+    "sections": {
+      "변수명": "",
+      "필수 여부": ""
+    }
+  },
+  "ia": {
+    "sections": {
+      "메뉴": "",
+      "진입 경로": ""
+    }
+  },
+  "scenario": {
+    "sections": {
+      "업무": "",
+      "단계": "",
+      "조건": ""
+    }
+  },
+  "handoff": {
+    "sections": {
+      "결과": "",
+      "인계 경로": ""
+    }
+  }
+}

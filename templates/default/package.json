@@ -1,0 +1,9 @@
+{
+  "name": "project-docs-template",
+  "version": "1.1.0",
+  "private": true,
+  "files": [
+    "kit",
+    "forms.json"
+  ]
+}

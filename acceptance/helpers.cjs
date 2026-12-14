@@ -1,5 +1,5 @@
 const fs=require('node:fs'),p=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto'),assert=require('node:assert/strict')
-const w=p.resolve(process.argv[2]||p.join(__dirname,'../..')),local=p.join(w,'project-docs-local','v1.2.0'),lab=p.join(local,'lab'),bundle=p.join(local,'bundle'),A=p.join(w,'orders-docs'),B=p.join(w,'observations-docs')
+const w=p.resolve(process.argv[2]||p.join(__dirname,'../..')),local=p.join(w,'project-docs-local','v1.3.0'),lab=p.join(local,'lab'),bundle=p.join(local,'bundle'),A=p.join(w,'orders-docs'),B=p.join(w,'observations-docs')
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex'),read=f=>fs.readFileSync(f,'utf8'),json=f=>JSON.parse(read(f)),exists=fs.existsSync
 function put(f,x){fs.mkdirSync(p.dirname(f),{recursive:true});fs.writeFileSync(f,typeof x==='string'?x:JSON.stringify(x,null,2)+'\n')}
 const rel=f=>p.relative(local,f).replaceAll('\\','/'),file=(cwd,k)=>p.join(cwd,k)
@@ -28,7 +28,7 @@ const edit=(c,k,replace)=>{const f=file(c,k),s=read(f);put(f,replace(s));return 
 const commit=(c,msg)=>{run(c,['git','add','.']);run(c,['git','commit','-m',msg]);return run(c,['git','rev-parse','HEAD'])}
 function clone(c,name,branch){const dest=p.join(lab,name+'-'+base);run(local,['git','clone','--no-local',...(branch?['-b',branch]:[]),c,dest]);return dest}
 function setup(c){
- if(json(c+'/docs.lock').tool.version!=='1.2.0')run(c,['upgrade','--apply']);run(c,['lock']);run(c,['validate'])
+ if(json(c+'/docs.lock').tool.version!=='1.3.0')run(c,['upgrade','--apply']);run(c,['lock']);run(c,['validate'])
 }
 function fixture(c,checkId,k,change,expected,mode='validate'){
  const test=()=>{if(mode==='validate')return run(c,['validate'])

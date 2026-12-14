@@ -1,6 +1,6 @@
 {
   "name": "project-template-framework",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "private": true,
   "engines": {
     "node": ">=24"
@@ -9,9 +9,12 @@
     "project-docs": "cli.cjs"
   },
   "files": [
-    "*.cjs",
+    "cli.cjs",
+    "src",
     "schema.json",
     "ui",
+    "templates/default",
+    "docs",
     "npm-shrinkwrap.json"
   ],
   "dependencies": {
@@ -21,6 +24,9 @@
     "yaml"
   ],
   "scripts": {
-    "test": "node acceptance/run.cjs"
-  }
+    "test": "node --test test/*.test.cjs",
+    "bundle": "node tools/bundle.cjs",
+    "test:acceptance": "node acceptance/run.cjs"
+  },
+  "description": "Git 설계 원본을 HTML로 생성하고 검증 및 로컬 게시하는 도구"
 }

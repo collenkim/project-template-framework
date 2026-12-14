@@ -1,0 +1,31 @@
+name: 문서 검사
+on: [push, pull_request]
+jobs:
+  windows:
+    runs-on: [self-hosted, windows]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - shell: pwsh
+        run: |
+          project-docs validate
+          if ($LASTEXITCODE) { exit 1 }
+          $candidate = project-docs build | ConvertFrom-Json
+          if (!$candidate.id) { exit 1 }
+          project-docs verify --artifact $candidate.id --fresh
+          exit $LASTEXITCODE
+  linux:
+    runs-on: [self-hosted, linux]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - shell: bash
+        run: |
+          set -euo pipefail
+          project-docs validate
+          id=$(project-docs build | node -pe 'JSON.parse(require("fs").readFileSync(0,"utf8")).id')
+          project-docs verify --artifact "$id" --fresh
+          test -n "$id"
+          project-docs status --artifact "$id"
