@@ -6,9 +6,11 @@ async function main() {
   const { cmd, opt, destination } = parse(process.argv.slice(2))
   if (cmd === 'help') return help()
   if (cmd === 'init') return require('./src/project/initialize.cjs').init(destination, opt)
-  if (['lock', 'upgrade', 'approve-cases'].includes(cmd))
-    return require('./src/project/setup.cjs').update(cmd, opt)
-  return require('./src/cli/commands.cjs')(cmd, opt)
+  return require('./src/harness/workflow.cjs').dispatch(cmd, opt, () => {
+    if (['lock', 'upgrade', 'approve-cases'].includes(cmd))
+      return require('./src/project/setup.cjs').update(cmd, opt)
+    return require('./src/cli/commands.cjs')(cmd, opt)
+  })
 }
 
 main()

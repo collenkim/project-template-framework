@@ -1,5 +1,5 @@
 {
-  "version": "1.0.0",
+  "version": "1.1.0",
   "kinds": {
     "glossary": [
       "terms"
@@ -45,5 +45,27 @@
     "handoff": [
       "sections"
     ]
-  }
+  },
+  "ruleFields": [
+    "start",
+    "end",
+    "target",
+    "condition",
+    "value",
+    "unit",
+    "days",
+    "hours",
+    "minutes",
+    "seconds",
+    "limit",
+    "limit_minutes",
+    "inclusive",
+    "allow",
+    "deny",
+    "exceptions",
+    "priority",
+    "key",
+    "metric",
+    "aggregate"
+  ]
 }

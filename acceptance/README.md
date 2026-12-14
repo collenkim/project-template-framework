@@ -1,12 +1,42 @@
-# 로컬 인수 작업
-이 경로는 도구 배포 패키지에서 제외됩니다. 로컬 검증에서만 두 예제 원본이 필요합니다. 예제 원격을 구성하지 않습니다.
-- 최초 실험은 master에 30분 정책을 작성한 상태에서 node acceptance/demo.cjs 로 진행했습니다. 이 명령은 예제 저장소의 커밋과 브랜치를 생성하므로 기존 결과에 반복 실행하지 않습니다.
-- 현재 작업 공간에서는 npm.cmd run test:acceptance 로 격리 사본 시험을 다시 실행합니다. 각 파일은 독립 Node 프로세스에서 실행하고 project-docs-local/v1.3.0/lab의 새 경로만 사용합니다. 사례 로그는 project-docs-local/v1.3.0/evidence에 누적됩니다.
-- contracts는 문서·참조·입력 분리, operations는 증거·게시·복구, race는 선행 버전 대조, version은 별도 패키지, handoff와 supplement는 관리 화면·경계·조건 연결, isolated는 개발 경로 차단 및 단언 삭제를 확인합니다. 의도한 오류 코드가 없으면 시험에 실패합니다.
-- 일반 사용자는 이 검증 환경을 설치할 필요가 없습니다. 배포본 new-project.cjs 로 프로젝트별 빈 Git 원본을 만들고 선택한 프로젝트의 검사만 실행합니다.
+# 로컬 인수 시험
 
-## 1.3.0 검증
-- resilience.cjs는 독립 사본에서 PREPARED, BACKED_UP, EXPOSED, CHECKED와 상태 기록 직후를 각각 중단합니다. 서명·해시 동시 변조와 이전 성공 기록 재사용도 검사합니다. 실제 저장소의 게시 경로에서 결함을 주입하지 않습니다.
-- linux.sh에는 /input/bundle과 git archive로 만든 /input/orders.tar 및 /input/observations.tar를 읽기 전용으로 제공합니다. Linux 컨테이너에서 설치된 AgentBrowserRuntime의 automation-client.cjs와 playwright-core를 읽기 전용으로 사용합니다. 실행마다 별도 브라우저 문맥을 엽니다.
-- linux-recovery.sh는 외부 통신이 없는 일회용 컨테이너에서 /input/release.tar.gz만으로 새 프로젝트를 생성하고 시험용 자식 프로세스를 SIGKILL로 중단해 복구합니다. 원격 환경에 실행하지 않습니다.
-- 인수 결과는 당시 실행의 기록입니다. 개별 패키지 배포본은 예제 없이 node verify-install.cjs로 독립 설치를 확인합니다.
+일반 설치와 문서 작업에는 예제 저장소가 필요하지 않습니다. 프레임워크 개발자가 전체 인수 시험을 실행할 때만 로컬 주문·관측 예제를 준비합니다. 실행기는 기존 작업 폴더와 게시 경로를 수정하지 않습니다.
+
+## 1. 준비
+
+- Node.js 24, npm 11, Git 2.39 이상, tar, AgentBrowserRuntime의 Linux Chromium 연결이 필요합니다. Windows에서도 설치된 automation-client.cjs로 연결합니다.
+- 주문 예제의 master에는 30분 정책과 독립 30분 기대값이, 관측 예제의 master에는 정상 집계와 정정 보류 원본이 있어야 합니다. 수정 중인 작업 트리와 현재 체크아웃 브랜치를 읽지 않고 지정한 저장소의 master에서 git archive를 만듭니다.
+- 프레임워크 루트에서 다음 순서로 실행합니다. Windows에서 npm 실행이 제한되면 npm.cmd를 사용합니다.
+
+~~~sh
+npm ci
+npm test
+npm run bundle
+npm run test:acceptance -- --orders ../orders-docs --observations ../observations-docs --output ../project-docs-local/v1.4.0
+~~~
+
+예제 경로를 생략하면 위와 같은 형제 폴더를 찾습니다. --output을 생략하면 OS 임시 폴더를 사용합니다. 설치할 묶음은 artifacts/latest.json이 가리키는 최신 로컬 생성본입니다. 따로 받은 묶음은 --bundle 경로를 지정합니다. 예제 디렉터리 대신 신뢰할 수 있는 git archive의 .tar 경로를 넘길 수도 있습니다.
+
+## 2. 실행과 판정
+
+각 실행은 docs-accept-로 시작하는 새 폴더 안에서만 자료를 준비합니다. 원본을 새 Git 저장소로 만들고 패키지를 오프라인으로 설치한 다음 잠금 버전을 맞춥니다. 기존 demo.json이나 별도 템플릿 설치는 필요 없습니다. 필수 입력과 도구가 빠졌거나, 예상한 실패 원인과 실제 원인이 다르면 비정상 종료합니다. 준비 단계 오류는 결함 검출 성공으로 집계하지 않습니다.
+
+| 경로 | 확인할 내용 |
+| --- | --- |
+| results/summary.json | 단계·R01~R16별 결과, 사례 수, 패키지 SHA-256 |
+| results/evidence/R번호/cases.json | 작업 위치·명령·예상값·종료 코드·관찰값과 개별 증거 링크 |
+| results/demo.json, results/impact.json | 시연 후보·커밋·게시 번호와 소비 경로 |
+| orders-docs, observations-docs | 이 실행에서 생성한 Git 사본과 실제 dist/local 경로 |
+| results/lab | 결함 주입·다음 버전 설치·경합 전용 사본 |
+
+인수 스크립트는 실행기 내부 단계입니다. demo.cjs 등을 원본 저장소에 직접 실행하지 않습니다. 임시 사본의 Git 관리 폴더에는 시험용 서명키가 있으므로 결과 전달 시 폴더 전체를 외부에 공유하지 않습니다.
+
+## 3. Linux 컨테이너
+
+실행 가능한 Node 24 Linux 환경에서 위 명령으로 실행하거나 acceptance/linux-suite.sh를 사용합니다. 스크립트의 입력은 읽기 전용 /input/bundle, /input/orders.tar, /input/observations.tar, /input/test, /input/acceptance입니다. 각 tar는 master에서 git archive --format=tar로 만듭니다. 설치된 AgentBrowserRuntime의 상태 파일, automation-client.cjs, playwright-core와 로컬 연결을 제공합니다. 브라우저가 필요한 경우 실제 Linux Chromium만 사용합니다. 쓰기 가능한 /evidence를 제공하면 요약과 사례를 복사합니다.
+
+네트워크가 없는 별도 검증은 일회용 컨테이너에서 /input/release.tar.gz를 읽기 전용으로 제공하고 acceptance/linux-recovery.sh를 실행합니다. 이 시험은 자체 생성한 자식 프로세스를 게시 직후 강제로 중단한 뒤 복구와 재게시를 확인합니다.
+
+## 4. 하네스 검사의 범위
+
+npm test가 H01~H07의 로컬 계약과 회귀 시험을 실행합니다. H01은 두 지침 파일과 공통 규칙의 연결 및 작업 문맥을 비교합니다. 실제 모델별 행동은 별도 시연입니다. 같은 초기 커밋에서 독립 복제본 두 개를 준비하고, 각 도구에 docs/harness.md의 동일 요청을 전달합니다. 출력 문장 대신 원본 ID, 실제 Git diff, 금지 경로, 선택 검사 ID와 미완료 판정을 비교합니다. 모델을 호출하지 않았다면 행동 비교 결과는 NOT_RUN입니다.

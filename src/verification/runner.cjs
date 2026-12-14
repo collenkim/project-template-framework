@@ -71,11 +71,48 @@ async function execute(m, a, run, id, site, key) {
   write(input, { dir, site, id, spec, manifest: a })
   fs.mkdirSync(dir + '/tmp', { recursive: true })
   const tmp = p.resolve(dir + '/tmp')
-  const proc = cp.spawn(process.execPath, [__dirname + '/worker.cjs', input, ...spec.args], {
-    windowsHide: true,
-    env: { ...process.env, TEMP: tmp, TMP: tmp, TMPDIR: tmp },
-    timeout: 90000,
-  })
+  const limits = []
+  const env = { TEMP: tmp, TMP: tmp, TMPDIR: tmp }
+  for (const name of [
+    'PATH',
+    'Path',
+    'SystemRoot',
+    'WINDIR',
+    'HOME',
+    'USERPROFILE',
+    'LOCALAPPDATA',
+    'LANG',
+    'TZ',
+    'PROJECT_DOCS_ENV',
+    'NODE_NO_WARNINGS',
+  ]) {
+    if (process.env[name] !== undefined) env[name] = process.env[name]
+  }
+  if (m.c.harness && spec.script !== 'builtin') {
+    limits.push('--permission', '--allow-fs-write=' + p.resolve(dir))
+    const paths = [
+      p.resolve(__dirname, '../..'),
+      p.resolve(dir),
+      p.resolve(site),
+      ...Object.keys(m.paths).map((f) => p.resolve(f)),
+    ]
+    if (spec.handoff || spec.environment === 'AgentBrowserRuntime') {
+      try {
+        const home = p.join(process.env.LOCALAPPDATA, 'AgentBrowserRuntime')
+        paths.push(home, json(p.join(home, 'state.json')).release)
+      } catch {}
+    }
+    for (const file of paths) limits.push('--allow-fs-read=' + file)
+  }
+  const proc = cp.spawn(
+    process.execPath,
+    [...limits, __dirname + '/worker.cjs', input, ...spec.args],
+    {
+      windowsHide: true,
+      env,
+      timeout: 90000,
+    },
+  )
   let log = ''
   for (const stream of [proc.stdout, proc.stderr])
     stream.on('data', (b) => {
@@ -129,6 +166,7 @@ async function execute(m, a, run, id, site, key) {
         conditions: data.conditions,
         observed: data.observed,
         browser: data.browser,
+        views: data.views,
         seal: sha(hashes(dir)),
       })
       const failed = data.assertions.find((x) => x.status === 'FAIL')
@@ -140,7 +178,7 @@ async function execute(m, a, run, id, site, key) {
       row.error = { code: 'RESULT_FORMAT', message: e.message }
     }
   if (row.error?.assertions) row.assertions = row.error.assertions
-  if (row.error?.code === 'BROWSER_UNAVAILABLE') row.status = 'NOT_RUN'
+  if (['VIEW_NOT_RUN', 'BROWSER_UNAVAILABLE'].includes(row.error?.code)) row.status = 'NOT_RUN'
   return row
 }
 async function verify(m, opt) {

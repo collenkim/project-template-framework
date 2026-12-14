@@ -1,10 +1,36 @@
 const { parseArgs } = require('node:util')
 const { ok } = require('../shared/base.cjs')
+const definitions = {
+  init: 'kinds template harness',
+  validate: '',
+  build: '',
+  baseline: '',
+  impact: 'base baseline',
+  verify: 'artifact fresh scenario affected base baseline',
+  preview: 'artifact',
+  status: 'artifact',
+  publish: 'artifact target expected-publication',
+  'check-local': '',
+  recover: '',
+  lock: 'preview rollback',
+  'approve-cases': 'reason rollback',
+  upgrade: 'apply rollback',
+  'adopt-local': 'tool',
+  context: 'doc',
+  task: 'doc field request artifact approval expectation',
+  scope: '',
+  feedback: '',
+  handoff: '',
+}
 const groups = [
   [
     '처음 시작',
     [
-      ['init', '새폴더 [--kinds glossary,policy] [--template 양식경로]', '빈 Git 프로젝트 만들기'],
+      [
+        'init',
+        '새폴더 [--kinds glossary,policy] [--template 양식경로] [--harness]',
+        '빈 Git 프로젝트 만들기',
+      ],
       ['validate', '', '원본과 참조 확인'],
       ['build', '', '검토할 후보 만들기'],
     ],
@@ -33,6 +59,25 @@ const groups = [
       ],
       ['check-local', '', '게시 경로 재검사'],
       ['recover', '', '중단된 게시 복구'],
+    ],
+  ],
+  [
+    '작업 통제',
+    [
+      ['context', '--doc 문서ID', '관련 원본과 검사 조회'],
+      [
+        'task',
+        'start --doc 문서ID --field 필드경로 --request 요청 [--expectation tests/기대값.json]',
+        '기준선과 변경 범위 고정',
+      ],
+      [
+        'task',
+        'status | cancel | resume | review | authorize --approval 파일 | finish --artifact 후보ID',
+        '진행 확인·재개·승인·완료',
+      ],
+      ['scope', 'check', '허용 경로와 변경 대조'],
+      ['feedback', '', '실패 근거와 다음 작업'],
+      ['handoff', '', '작업 인계 보고서 작성'],
     ],
   ],
   [
@@ -65,12 +110,12 @@ function parse(args) {
     return { cmd: 'help' }
   const spec = groups.flatMap((g) => g[1]).find((s) => s[0] === cmd)
   ok(spec, 'COMMAND', '명령', 'project-docs help', cmd)
-  const flags = new Set(['fresh', 'affected', 'preview', 'rollback', 'apply'])
+  const flags = new Set(['fresh', 'affected', 'preview', 'rollback', 'apply', 'harness'])
   const options = Object.fromEntries(
-    [...spec[1].matchAll(/--([a-z-]+)/g)].map(([, key]) => [
-      key,
-      { type: flags.has(key) ? 'boolean' : 'string' },
-    ]),
+    definitions[cmd]
+      .split(' ')
+      .filter(Boolean)
+      .map((key) => [key, { type: flags.has(key) ? 'boolean' : 'string' }]),
   )
   let parsed
   try {
@@ -79,7 +124,41 @@ function parse(args) {
     ok(false, 'ARGUMENT', cmd, spec[1], rest)
   }
   const { values: opt, positionals } = parsed
-  ok(positionals.length === (cmd === 'init' ? 1 : 0), 'ARGUMENT', cmd, spec[1], rest)
+  for (const [k, v] of Object.entries(opt))
+    ok(v === true || v.trim().length > 0, 'ARGUMENT', cmd, k, '빈 값')
+  const action = positionals[0]
+  ok(
+    positionals.length === (['init', 'scope', 'task'].includes(cmd) ? 1 : 0),
+    'ARGUMENT',
+    cmd,
+    spec[1],
+    rest,
+  )
+  if (cmd === 'scope') ok(action === 'check', 'ARGUMENT', cmd, 'check', action)
+  if (cmd === 'task') {
+    const choices = {
+      start: ['doc', 'field', 'request'],
+      status: [],
+      cancel: [],
+      resume: [],
+      review: [],
+      authorize: ['approval'],
+      finish: ['artifact'],
+    }
+    ok(
+      Object.hasOwn(choices, action) &&
+        choices[action].every((k) => opt[k]?.trim()) &&
+        Object.keys(opt).every(
+          (k) => choices[action].includes(k) || (action === 'start' && k === 'expectation'),
+        ),
+      'ARGUMENT',
+      cmd,
+      Object.keys(choices),
+      action,
+    )
+    opt.action = action
+  }
+  if (cmd === 'context') ok(opt.doc, 'ARGUMENT', cmd, '--doc 문서ID', '누락')
   for (const pair of [
     ['base', 'baseline'],
     ['preview', 'rollback'],
@@ -88,7 +167,7 @@ function parse(args) {
   ]) {
     ok(!pair.every((key) => Object.hasOwn(opt, key)), 'ARGUMENT', cmd, '둘 중 하나', pair)
   }
-  if (spec[1].startsWith('--artifact'))
+  if (['verify', 'preview', 'status', 'publish'].includes(cmd))
     ok(opt.artifact, 'ARTIFACT', cmd, '--artifact 후보ID', '없음')
   if (cmd === 'impact' || opt.affected)
     ok(opt.base || opt.baseline, 'BASE', cmd, '--base 또는 --baseline', '없음')

@@ -206,9 +206,10 @@ function model() {
       ]
       for (const field in d) ok(allowed.includes(field), 'RESPONSIBILITY', at, allowed, field)
     }
-    if (k === 'entity')
-      for (const [field, x] of Object.entries(d.fields))
-        ok(x.type && typeof x.required === 'boolean', 'FIELD_DEF', at, field, x)
+    require('./contracts.cjs').validate(d, at, [
+      ...(c.ruleFields || []),
+      ...plugins.flatMap((x) => x.m.ruleFields || []),
+    ])
     if (k === 'view')
       ok(
         ['basic', 'detail', 'list', 'kanban'].includes(d.layout) &&
@@ -223,10 +224,6 @@ function model() {
       const name = k + '/' + key
       ok(!unique.has(name), 'DUPLICATE', at, '단일 정의', name)
       unique.add(name)
-      if (k === 'api-docs') {
-        const x = d.operations[key]
-        ok(x.method && x.path && x.responses && x.request, 'OPERATION', at, key, x)
-      }
     }
     const refs = [...d.refs, ...plugins.flatMap((x) => x.code.refs?.(d) || [])].map((r) =>
       typeof r === 'string' ? { to: r } : r,
@@ -297,14 +294,28 @@ function model() {
         '인계 검사 등록',
         x.environment,
       )
-  if (Object.values(approved).some((d) => d.kind === 'view'))
+  for (const d of Object.values(approved).filter((d) => d.kind === 'view')) {
     ok(
-      Object.values(checks).some((x) => active(x.id) && x.handoff),
+      c.widths === undefined ||
+        (Array.isArray(c.widths) &&
+          c.widths.length &&
+          c.widths.every((w) => Number.isInteger(w) && w > 0)),
+      'WIDTHS',
+      'docs.yaml',
+      '화면 폭',
+      c.widths,
+    )
+    ok(
+      Object.values(checks).some(
+        (x) =>
+          active(x.id) && x.handoff && Array.isArray(x.documents) && x.documents.includes(d.id),
+      ),
       'HANDOFF_CHECK',
-      'view',
-      '실제 화면 검사',
+      d.id,
+      '실제 화면별 인계 검사',
       '누락',
     )
+  }
   for (const t of c.tasks || []) {
     ok(valid(t.id) && !taskIds.has(t.id), 'TASK', t.id, '고유 업무', t.id)
     taskIds.add(t.id)

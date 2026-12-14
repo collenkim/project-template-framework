@@ -230,6 +230,19 @@ function report(dir, title, obj, back) {
     handoff: '실제 게시 확인',
     pending: '결정 목록',
     recovery: '복구',
+    context: '작업 자료',
+    scope: '허용 범위',
+    feedback: '다음 작업',
+    events: '실행 이력',
+    current: '현재성',
+    request: '요청',
+    baseline: '기준선 ID',
+    task: '작업 ID',
+    field: '허용 필드',
+    state: '단계',
+    reason: '사유',
+    confirmed: '확인한 실행',
+    approval: '승인 근거 실행',
     error: '오류',
   }
   const heading =
@@ -240,7 +253,10 @@ function report(dir, title, obj, back) {
     '</article>'
   const links =
     dir === 'review'
-      ? '<nav><a href="impact/index.html">변경 영향</a><a href="../history/">검증·인계 기록</a></nav>'
+      ? (obj.작업
+          ? '<nav><a href="tasks/' + esc(obj.작업) + '/index.html">작업 인계</a></nav>'
+          : '') +
+        '<nav><a href="impact/index.html">변경 영향</a><a href="../history/">검증·인계 기록</a></nav>'
       : ''
   write(dir + '/report.json', obj)
   write(

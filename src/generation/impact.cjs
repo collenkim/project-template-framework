@@ -67,7 +67,16 @@ function fromGit(base, m) {
     ]
       .filter((x) => x.mode !== 'link')
       .map((x) => (x.to || x).split('#')[0])
-  return { project: c.project, graph, docs, paths, lock: l, commit, files: null }
+  return {
+    project: c.project,
+    graph,
+    docs,
+    paths,
+    lock: l,
+    commit,
+    files: null,
+    incomplete: sha(l.extensions) !== sha(m.l.extensions),
+  }
 }
 function impact(m, opt) {
   const b = snap(m),
@@ -97,7 +106,7 @@ function impact(m, opt) {
     .filter(
       (f) =>
         f &&
-        !/^(src\/|extensions\/|tests\/|decisions\/|docs\.(yaml|lock)$|README.md$|\.git|\.github\/)/.test(
+        !/^(src\/|extensions\/|tests\/|decisions\/|docs\.(yaml|lock)$|AGENTS.md$|CLAUDE.md$|\.harness\/|README.md$|\.git|\.github\/)/.test(
           f,
         ),
     )
@@ -105,6 +114,7 @@ function impact(m, opt) {
   const files = diff(a.paths, b.paths),
     modified = diff(a.docs, b.docs)
   if (files.some((f) => !f.startsWith('src/'))) reasons.push('공통 입력 또는 검증 의존성 변경')
+  if (a.incomplete) reasons.push('이전 확장 참조 경로 복원 불가 · 전체 검사')
   if (!a.files) reasons.push('이전 출력 지문 없음 · 전체 검사')
   const paths = []
   for (const [side, g] of [

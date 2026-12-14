@@ -7,6 +7,7 @@ Git으로 관리하는 설계 문서를 HTML로 만들고, 변경 영향을 확�
 | 하고 싶은 일 | 시작할 곳 |
 | --- | --- |
 | 처음 내려받아 HTML 한 장 만들기 | [빠른 시작](#빠른-시작) |
+| AI와 함께 한 필드 수정·검토·인계 | [하네스 사용법](docs/harness.md) |
 | 기존 프로젝트 편집·검증·게시 | [작업 순서와 CLI 사용법](docs/usage.md) |
 | 문서 유형 선택·참조 연결·확장 등록 | [원본 작성법](docs/authoring.md) |
 | 잠금 변경·오류 해결·게시 복구 | [운영 가이드](docs/operations.md) |
@@ -75,6 +76,16 @@ node ../project-template-framework/cli.cjs build
 첫 번째 명령은 `status`가 `PASS`, `count`가 `1`이면 성공입니다. 두 번째 명령은 후보 번호 `id`와 폴더 `dir`을 출력합니다.
 
 **출력된 `dir` 아래의 `site/index.html`을 브라우저로 열고 ‘담당자’를 검색하세요.** ‘팀 용어’가 보이면 첫 문서가 완성됐습니다. 여기까지는 로컬 검토 단계입니다.
+
+## AI와 함께 작업하기
+
+1.4.0부터 초기화할 때 `--harness`를 추가하면 Codex와 Claude Code가 같은 작업 지침을 읽습니다. 위의 빠른 시작에서 init 명령만 다음으로 바꾸세요.
+
+```sh
+node cli.cjs init ../team-docs --kinds glossary,policy --harness
+```
+
+이미 만든 프로젝트에는 init을 다시 실행하지 마세요. 첫 문서를 커밋한 뒤 [작업 시작·검토·완료](docs/harness.md) 절차로 변경 범위와 검사 결과를 관리할 수 있습니다. CLI는 AI를 직접 호출하지 않습니다.
 
 ## 다음 작업
 

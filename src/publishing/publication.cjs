@@ -8,6 +8,8 @@ const state = 'dist/published.json',
   journal = 'dist/transaction.json'
 const revision = () => (exists(safe(state)) ? trust.load(state, 'publication') : null)
 function clean(id) {
+  const task = require('../harness/workflow.cjs')
+  task.ensure(task.load(), 'publish')
   const m = model(),
     a = candidate(id, m)
   ok(

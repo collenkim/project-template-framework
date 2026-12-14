@@ -123,3 +123,55 @@ test('출력 충돌을 직렬화하고 생략된 조건을 검출한다', () => 
   assert.equal(result.C.status, 'NOT_RUN')
   assert.deepEqual(result.C.missing, ['after'])
 })
+
+test('V1~V3 정책 소유와 API 계약 위반은 각 원본에서 거절한다', () => {
+  const { file, init, docs, reject } = fixture()
+  init('--kinds', 'policy,api-docs')
+  const policy = {
+    id: 'P',
+    kind: 'policy',
+    title: '조건',
+    refs: [],
+    status: 'approved',
+    rule: { days: 7 },
+  }
+  const api = {
+    id: 'A',
+    kind: 'api-docs',
+    title: '작업',
+    refs: [],
+    status: 'approved',
+    operations: { read: { method: 'GET', path: '/items', request: {}, responses: { 200: {} } } },
+  }
+  const save = (a, b) => {
+    for (const doc of [a, b])
+      fs.writeFileSync(file('src/' + doc.kind + '/check.json'), JSON.stringify(doc))
+  }
+  save(policy, api)
+  assert.equal(docs('validate').count, 2)
+  for (const [code, key, change] of [
+    ['RESPONSIBILITY', 'rule.button_position', (p) => (p.rule.button_position = 'right')],
+    ['METHOD', 'operations.read.method', (_, a) => (a.operations.read.method = 'not a method')],
+    ['OPERATIONS', 'operations', (_, a) => (a.operations = [])],
+    [
+      'RESPONSES',
+      'operations.read.responses',
+      (_, a) => (a.operations.read.responses = { 999: 'ok' }),
+    ],
+    ['API_PATH', 'operations.read.path', (_, a) => (a.operations.read.path = 'bad path')],
+  ]) {
+    const pair = structuredClone([policy, api])
+    change(...pair)
+    save(...pair)
+    for (const cmd of ['validate', 'build']) {
+      const err = reject(cmd)
+      assert.equal(err.code, code)
+      assert.ok(err.location.endsWith(key))
+    }
+    save(policy, api)
+    assert.equal(docs('validate').count, 2)
+  }
+  api.operations.read.method = 'X-CUSTOM'
+  save(policy, api)
+  assert.equal(docs('verify', '--artifact', docs('build').id, '--fresh').status, 'PASS')
+})

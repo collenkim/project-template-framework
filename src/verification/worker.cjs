@@ -41,6 +41,8 @@ async function run() {
       status: pass ? 'PASS' : 'FAIL',
     })
   }
+  const { observe, verifyViews } = require('./views.cjs'),
+    events = []
   let result, browserInfo
   if (spec.script === 'builtin') {
     const m = model()
@@ -53,6 +55,7 @@ async function run() {
       for (const d of Object.values(m.docs).filter((d) => d.kind === spec.kind)) {
         const a = json(site + '/' + d.id + '.json')
         ok(a.id === d.id && a.kind === spec.kind, 'DOC', d.file, d.id, a.id)
+        if (id === 'api') require('../project/contracts.cjs').compareApi(d, a)
         if (id === 'screen')
           for (const v of d.uses)
             ok(
@@ -76,6 +79,7 @@ async function run() {
         ok(false, 'BROWSER_UNAVAILABLE', id, 'Linux Chromium', e.message)
       }
       try {
+        if (spec.handoff) await observe(session.page, events)
         browserInfo = await session.ev('navigator.userAgent')
         return await fn(session)
       } finally {
@@ -97,6 +101,7 @@ async function run() {
     write(dir + '/result.json', {
       ...result,
       browser: browserInfo,
+      views: verifyViews(spec, manifest, events),
       assertions,
       conditions: [...new Set(assertions.map((a) => a.condition))],
     })

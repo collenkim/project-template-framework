@@ -39,6 +39,7 @@ function init(dir, opt) {
     ok(/^[a-z][a-z0-9-]*$/.test(k) && Object.hasOwn(forms, k), 'KIND', k, '선택 가능한 유형', k),
   )
   const kit = ['ignore', 'attributes', 'start.md', 'pull.md', 'ci.yml']
+  if (opt.harness) kit.push('agent.md', 'rules.md')
   for (const file of kit) ok(exists(root + '/kit/' + file), 'TEMPLATE', root, file, '누락')
   fs.mkdirSync(dir, { recursive: true })
   process.chdir(dir)
@@ -51,6 +52,10 @@ function init(dir, opt) {
     'ci.yml': '.github/workflows/docs.yml',
   }))
     write(f, read(root + '/kit/' + s))
+  if (opt.harness) {
+    for (const name of ['AGENTS.md', 'CLAUDE.md']) write(name, read(root + '/kit/agent.md'))
+    write('.harness/rules.md', read(root + '/kit/rules.md'))
+  }
   for (const k of kinds)
     write('src/' + k + '/blank.form', {
       id: '',
@@ -69,6 +74,7 @@ function init(dir, opt) {
     kinds,
     extensions: [],
     tasks: [],
+    ...(opt.harness ? { harness: true } : {}),
   })
   write('docs.lock', {
     template: {

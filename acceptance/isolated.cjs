@@ -10,7 +10,7 @@ fs.cpSync(lab+'/release/node_modules',temp+'/node_modules',{recursive:true})
 const args=['--permission','--allow-fs-read='+temp,'--allow-fs-write='+temp,'--allow-child-process']
 const dir=temp+'/blank-docs'
 fs.mkdirSync(dir)
-const probe=cp.spawnSync(process.execPath,[...args,'-e',"try{require('node:fs').readFileSync(process.argv[1]);process.exit(1)}catch(e){console.log(e.code);process.exit(e.code==='ERR_ACCESS_DENIED'?0:1)}",w+'/project-template-framework/cli.cjs'],{cwd:temp,encoding:'utf8'})
+const probe=cp.spawnSync(process.execPath,[...args,'-e',"try{require('node:fs').readFileSync(process.argv[1]);process.exit(1)}catch(e){console.log(e.code);process.exit(e.code==='ERR_ACCESS_DENIED'?0:1)}",p.resolve(__dirname,'../cli.cjs')],{cwd:temp,encoding:'utf8'})
 record(temp,'node --permission · 개발 CLI 파일 접근 거절 확인',probe.status,probe.stdout,'PASS')
 const cmd=temp+'/node_modules/project-template-framework/cli.cjs'
 for(const parts of [['init','blank-docs','--kinds','glossary'],['validate'],['build']]){

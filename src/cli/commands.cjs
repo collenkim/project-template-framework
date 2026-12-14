@@ -40,12 +40,16 @@ module.exports = async (cmd, opt) => {
         status: 'NOT_RUN',
         reason: 'impact 실행 전',
       })
+    const flow = require('../harness/workflow.cjs'),
+      task = flow.load()
+    if (task) flow.handle('handoff', {}, task)
     report(
       'review',
       '업무·결정·검사 관리',
       {
         project: m.c.project,
         artifact: out.id,
+        작업: task?.id,
         업무: m.c.tasks,
         조건: m.conditions,
         결정: m.pending,

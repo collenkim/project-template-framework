@@ -2,9 +2,13 @@ const fs = require('node:fs'),
   p = require('node:path'),
   cp = require('node:child_process'),
   crypto = require('node:crypto')
-const destination = process.argv[2]
-if (!destination) {
-  console.error('사용법 · node new-project.cjs 새폴더 [glossary,policy]')
+const { values, positionals } = require('node:util').parseArgs({
+  options: { harness: { type: 'boolean' } },
+  allowPositionals: true,
+})
+const [destination, kinds] = positionals
+if (!destination || positionals.length > 2) {
+  console.error('사용법 · node new-project.cjs 새폴더 [glossary,policy] [--harness]')
   process.exit(1)
 }
 const root = p.resolve(destination),
@@ -41,7 +45,14 @@ cp.execFileSync(win ? 'cmd.exe' : 'npm', win ? ['/d', '/c', 'npm.cmd ' + args.jo
 const cli = p.join(tool, 'node_modules', 'project-template-framework', 'cli.cjs')
 cp.execFileSync(
   process.execPath,
-  [cli, 'init', root, '--kinds', process.argv[3] || 'glossary,policy'],
+  [
+    cli,
+    'init',
+    root,
+    '--kinds',
+    kinds || 'glossary,policy',
+    ...(values.harness ? ['--harness'] : []),
+  ],
   { stdio: 'inherit' },
 )
 console.log(

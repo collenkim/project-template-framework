@@ -36,6 +36,8 @@ const copy = [
   'tools/new-project.cjs',
   'tools/verify-install.cjs',
   'tools/LINUX.md',
+  'docs/harness.md',
+  'tools/sign-review.cjs',
   'docs/usage.md',
   'docs/authoring.md',
   'docs/operations.md',
@@ -51,5 +53,9 @@ fs.writeFileSync(path.join(bundle, 'files.json'), JSON.stringify(hashes, null, 2
 fs.writeFileSync(
   path.join(bundle, 'SHA256.json'),
   JSON.stringify(Object.fromEntries(names.map((k) => [k, hash(path.join(bundle, k))])), null, 2),
+)
+fs.writeFileSync(
+  path.join(output, 'latest.json'),
+  JSON.stringify({ version, folder: path.basename(bundle) }),
 )
 console.log('오프라인 묶음 · ' + bundle)
