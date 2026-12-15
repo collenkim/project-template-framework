@@ -40,3 +40,16 @@ npm run test:acceptance -- --orders ../orders-docs --observations ../observation
 ## 4. 하네스 검사의 범위
 
 npm test가 H01~H07의 로컬 계약과 회귀 시험을 실행합니다. H01은 두 지침 파일과 공통 규칙의 연결 및 작업 문맥을 비교합니다. 실제 모델별 행동은 별도 시연입니다. 같은 초기 커밋에서 독립 복제본 두 개를 준비하고, 각 도구에 docs/harness.md의 동일 요청을 전달합니다. 출력 문장 대신 원본 ID, 실제 Git diff, 금지 경로, 선택 검사 ID와 미완료 판정을 비교합니다. 모델을 호출하지 않았다면 행동 비교 결과는 NOT_RUN입니다.
+
+## 두 작업과 관리 화면 검증
+
+저장소 루트에서 다음 명령을 실행합니다. 출력 경로에는 매번 새 가상 도서관 프로젝트가 생성됩니다. 배포 패키지를 검사할 때는 `--cli`에 설치된 `node_modules/project-template-framework/cli.cjs` 경로를 넣으세요.
+
+```sh
+node acceptance/dashboard.cjs --cli ./cli.cjs --out .cache/dashboard
+```
+
+- AI 호출 없이 고정한 대출 기간과 용어 변경을 각각 격리 작업에 적용합니다. 첫 게시, 다른 작업의 재검증, 통합 게시와 master 반영을 확인합니다. 이후 검색과 상태 필터 확인용 작업 5개를 미게시 상태로 둡니다.
+- Windows는 기본 AgentBrowserRuntime 상태 파일을 읽습니다. Linux에서는 `AGENT_BROWSER_STATE`에 설치된 런타임의 상태 파일 경로를 지정합니다. 1440·1100·1024·1280px에서 넘침을 확인하고 필터 조합, 상세, 메뉴, 실제 게시 경로의 두 문서를 검사합니다.
+- `trial-*/run.json`에 명령과 종료 코드, 단계별 작업 상태와 브라우저 결과가 남습니다. 화면은 `dashboard.png`와 `library-docs/review/active/index.html`에서 확인합니다.
+- 선택 인자 `--sessions`에는 사전 승인된 가상 응답 기록 JSON만 넣습니다. 최상위의 status가 PASS이고 overlap이 true여야 합니다. sessions 배열은 claude와 codex 순으로 name, start·end(밀리초), code(0), status(PASS), patch를 포함합니다. 시간 구간의 중첩과 스크립트의 fixtures에 명시한 필드 및 전후 값 일치를 확인합니다. 실행기에서 AI를 새로 호출하거나 호출 출처를 인증하지 않습니다. 이 옵션이 없으면 AI 단계는 NOT_RUN입니다.

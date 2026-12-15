@@ -69,7 +69,7 @@ const groups = [
       ['resolve-failure', '--run 실행ID --reason 해결근거', '해결 후 보존 기간 시작'],
       ['publish', '--task 작업ID --target local [--reason 변경사유]', '선택한 작업 게시'],
       ['conflicts', '', '작업 간 충돌과 선행 관계'],
-      ['dashboard', '', '작업·게시 현황 HTML 생성'],
+      ['dashboard', '', '작업·충돌·게시 대기·저장 공간 대조 및 관리 화면 갱신'],
       ['history', '', '게시 이력'],
       ['decisions', '[--published]', '결정 기록'],
       ['storage', '', '용량과 정책'],

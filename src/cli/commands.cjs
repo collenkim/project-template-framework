@@ -56,6 +56,13 @@ module.exports = async (cmd, opt) => {
     const flow = require('../harness/workflow.cjs'),
       task = flow.load()
     if (task) flow.handle('handoff', {}, task)
+    if (!exists('review/active/index.html'))
+      report(
+        'review/active',
+        '작업 현황 생성 전',
+        { 안내: '프로젝트 루트에서 project-docs dashboard를 실행하세요.' },
+        '../index.html',
+      )
     report(
       'review',
       '업무·결정·검사 관리',

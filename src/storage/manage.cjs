@@ -74,32 +74,7 @@ function run(cmd, opt) {
   if (cmd === 'failures') return require('./lifecycle.cjs').failures()
   if (cmd === 'decisions') return opt.published ? published() : decisions()
   if (cmd === 'history') return ledger('publications')
-  if (cmd === 'dashboard') {
-    const all = S.list()
-    const data = {
-      시각: now(),
-      게시: S.revision(),
-      미완료: all.filter((t) => !S.terminal(t)).map(S.brief),
-      종료: all.filter(S.terminal).map(S.brief),
-      충돌: all
-        .filter((t) => !S.terminal(t))
-        .map((t) => require('../tasks/manage.cjs').conflicts(t, all)),
-      결정: decisions(),
-      게시결정: published(),
-      장기미완료: S.idle(all, policy(c).idleDays),
-      실패: require('./lifecycle.cjs')
-        .failures()
-        .filter((v) => !v.resolution),
-      용량: storage(c),
-      복구필요: ['dist/transaction.json', 'dist/cleanup.json'].filter(exists),
-    }
-    require('../generation/site.cjs').report(
-      'review/active',
-      '작업과 게시 현황 · 생성 시점 기록',
-      data,
-    )
-    return { path: 'review/active/index.html', ...data }
-  }
+  if (cmd === 'dashboard') return require('./dashboard.cjs').dashboard(c, decisions, published)
   const unlock = require('../publishing/publication.cjs').acquire()
   try {
     if (cmd === 'resolve-failure') return require('./lifecycle.cjs').resolve(opt.run, opt.reason)
