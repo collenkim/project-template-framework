@@ -68,6 +68,11 @@ function list() {
     .filter((f) => f.endsWith('.json') && valid(f.slice(0, -5)))
     .map((f) => load(f.slice(0, -5)))
 }
+function idle(all, days) {
+  return all
+    .filter((t) => !terminal(t) && Date.parse(t.updated) <= Date.now() - days * 86400000)
+    .map(brief)
+}
 function save(t) {
   t.updated = now()
   trust.save(file(t.id), 'work/' + t.id, t)
@@ -95,6 +100,7 @@ function brief(t) {
     verification: t.verification,
     impact: t.impact,
     cleanup: t.cleanup,
+    archived: t.archived,
     error: t.error,
     recheck:
       !terminal(t) &&
@@ -140,6 +146,7 @@ function removeTree(path, commit) {
 }
 module.exports = {
   valid,
+  idle,
   terminal,
   root,
   locked,

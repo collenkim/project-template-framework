@@ -40,7 +40,13 @@ module.exports = async (cmd, opt) => {
     }
   }
   if (cmd === 'build') {
-    const out = build(m)
+    const release = require('../storage/cleanup.cjs').guard(false)
+    let out
+    try {
+      out = build(m)
+    } finally {
+      release()
+    }
     if (!exists('review/impact/index.html'))
       report('review/impact', '영향 분석 대기', {
         project: m.c.project,

@@ -20,6 +20,10 @@ function policy(c) {
     auto: (cleanup.enabled ?? true) === true && (cleanup.after_publish ?? true) === true,
     previous: number(retention.previous_releases, 1, 1),
     days: number(retention.cache_days, 7),
+    candidateDays: number(retention.candidate_days, 30),
+    failureDays: number(retention.resolved_failure_days, 14),
+    idleDays: number(retention.idle_days, 14),
+    budget: number(limits.total_mb, 1024) * MB,
     cacheBytes: number(limits.cache_mb, 200) * MB,
     warnBytes: number(limits.warning_mb, 500) * MB,
   }
@@ -41,7 +45,13 @@ function storage(c) {
     areas,
     bytes,
     policy: settings,
-    warning: bytes >= settings.warnBytes ? '보관 용량 확인 필요' : '없음',
+    excess: Math.max(0, bytes - settings.budget),
+    warning:
+      bytes > settings.budget
+        ? '보호 자료와 정리 가능 용량 확인'
+        : bytes >= settings.warnBytes
+          ? '보관 용량 확인 필요'
+          : '없음',
   }
 }
 function entries(dir, regex) {
@@ -63,6 +73,16 @@ function save(name, record) {
 function digest(path) {
   return fs.statSync(safe(path)).isDirectory() ? sha(hashes(path)) : sha(fs.readFileSync(path))
 }
+function built(id, dir, fresh) {
+  const f = safe('history/candidates/' + id + '.json')
+  if (fresh) {
+    trust.save(f, 'candidate/' + id, { id, at: now(), digest: digest(dir) })
+  } else if (exists(f)) {
+    const record = trust.load(f, 'candidate/' + id)
+    ok(record.id === id && record.digest === digest(dir), 'FILES', dir, '기존 후보와 일치', '변조')
+    trust.save(f, 'candidate/' + id, { ...record, at: now() })
+  }
+}
 function evidence(v) {
   save('runs', {
     run: v.run,
@@ -70,6 +90,9 @@ function evidence(v) {
     artifact: v.artifact,
     status: v.status,
     partial: v.partial,
+    errors: Object.entries(v.rows)
+      .filter(([, r]) => r.status && r.status !== 'PASS')
+      .map(([check, r]) => ({ check, status: r.status, code: r.error?.code })),
     origins: [
       ...new Set(
         Object.values(v.rows)
@@ -80,9 +103,9 @@ function evidence(v) {
     digest: digest('history/' + v.run),
   })
 }
-function record(next, prior, v) {
+function publication(next, prior, v) {
   const dir = 'archive/releases/' + next.run
-  save('publications', {
+  return {
     ...next,
     previousHash: prior?.hash,
     releaseDigest: digest(dir),
@@ -93,6 +116,21 @@ function record(next, prior, v) {
         { status: r.status, mode: r.mode, origin: r.origin, seal: r.seal },
       ]),
     ),
-  })
+  }
 }
-module.exports = { entries, size, storage, policy, ledger, save, digest, evidence, record }
+function record(data) {
+  save('publications', data)
+}
+module.exports = {
+  built,
+  publication,
+  entries,
+  size,
+  storage,
+  policy,
+  ledger,
+  save,
+  digest,
+  evidence,
+  record,
+}

@@ -9,7 +9,7 @@ const definitions = {
   verify: 'artifact fresh scenario affected base baseline',
   preview: 'artifact',
   status: 'artifact',
-  publish: 'artifact target expected-publication',
+  publish: 'artifact target expected-publication reason',
   'check-local': '',
   recover: '',
   lock: 'preview rollback',
@@ -17,7 +17,7 @@ const definitions = {
   upgrade: 'apply rollback',
   'adopt-local': 'tool',
   context: 'doc',
-  task: 'doc field request artifact approval expectation isolated requires',
+  task: 'doc field request artifact approval expectation isolated requires reason idle-days',
   scope: '',
   feedback: '',
   handoff: '',
@@ -28,7 +28,9 @@ Object.assign(definitions, {
   cleanup: 'preview apply',
   dashboard: '',
   history: '',
-  decisions: '',
+  decisions: 'published',
+  failures: '',
+  'resolve-failure': 'run reason',
   migrate: 'preview apply rollback',
 })
 for (const name of [
@@ -54,17 +56,20 @@ const groups = [
         'start --isolated --doc 문서ID --field 필드 --request 요청 [--requires 작업ID]',
         '별도 Git 작업 트리 생성',
       ],
-      ['task', 'list', '작업 목록'],
+      ['task', 'list [--idle-days 일수]', '작업 목록'],
       [
         'task',
         'commit | prepare | status | resume | cancel --task 작업ID',
         '작업별 처리 (build·verify·scope 등에도 --task 사용)',
       ],
-      ['publish', '--task 작업ID --target local', '선택한 작업 게시'],
+      ['task', 'archive --task 작업ID --reason 보관사유', '커밋된 작업을 Git 참조로 보관'],
+      ['failures', '', '검사 실패 및 해결 기록'],
+      ['resolve-failure', '--run 실행ID --reason 해결근거', '해결 후 보존 기간 시작'],
+      ['publish', '--task 작업ID --target local [--reason 변경사유]', '선택한 작업 게시'],
       ['conflicts', '', '작업 간 충돌과 선행 관계'],
       ['dashboard', '', '작업·게시 현황 HTML 생성'],
       ['history', '', '게시 이력'],
-      ['decisions', '', '결정 기록'],
+      ['decisions', '[--published]', '결정 기록'],
       ['storage', '', '용량과 정책'],
       ['cleanup', '--preview | --apply', '정리 계획 또는 실행'],
       ['migrate', '--preview | --apply | --rollback', '이전 보관 자료 등록 또는 취소'],
@@ -102,7 +107,7 @@ const groups = [
     [
       [
         'publish',
-        '--artifact 후보ID --target local [--expected-publication 게시ID|none]',
+        '--artifact 후보ID --target local [--reason 변경사유] [--expected-publication 게시ID|none]',
         '검증한 후보 게시',
       ],
       ['check-local', '', '게시 경로 재검사'],
@@ -159,6 +164,7 @@ function parse(args) {
   const spec = groups.flatMap((g) => g[1]).find((s) => s[0] === cmd)
   ok(spec, 'COMMAND', '명령', 'project-docs help', cmd)
   const flags = new Set([
+    'published',
     'fresh',
     'affected',
     'preview',
@@ -195,6 +201,7 @@ function parse(args) {
     const choices = {
       start: ['doc', 'field', 'request'],
       list: [],
+      archive: ['task', 'reason'],
       prepare: ['task'],
       commit: ['task'],
       status: [],
@@ -210,6 +217,7 @@ function parse(args) {
         Object.keys(opt).every(
           (k) =>
             choices[action].includes(k) ||
+            (action === 'list' && k === 'idle-days') ||
             (action === 'start' &&
               (['expectation', 'isolated'].includes(k) || (k === 'requires' && opt.isolated))) ||
             (k === 'task' && !['start', 'list'].includes(action)),
@@ -219,6 +227,8 @@ function parse(args) {
       Object.keys(choices),
       action,
     )
+    if (opt['idle-days'] !== undefined)
+      ok(/^\d{1,6}$/.test(opt['idle-days']), 'ARGUMENT', cmd, '일수', opt['idle-days'])
     opt.action = action
   }
   if (cmd === 'context') ok(opt.doc, 'ARGUMENT', cmd, '--doc 문서ID', '누락')

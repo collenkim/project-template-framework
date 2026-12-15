@@ -93,6 +93,8 @@ node cli.cjs init ../team-docs --kinds glossary,policy --harness
 
 게시 후 기본적으로 현재판과 직전판을 보존합니다. `project-docs storage`로 용량을, `project-docs cleanup --preview`로 정리 대상과 보호 이유를 확인합니다. [두 작업을 순서대로 게시하는 방법과 보관 기준](docs/parallel.md)을 참고하세요.
 
+1.6.0부터 `project-docs task list --idle-days 14`로 장기 미완료 작업을, `project-docs decisions --published`로 게시 당시의 변경 사유와 채택 근거를 확인합니다. `project-docs failures`로 미해결 검사도 확인하세요. 보관 기간과 용량 목표를 초과해도 진행 중인 작업과 미해결 실패 자료는 유지됩니다.
+
 ## 다음 작업
 
 - [최초 커밋부터 실제 게시까지](docs/usage.md)에서 Windows 또는 Linux 명령을 선택하세요.

@@ -62,6 +62,37 @@ project-docs dashboard
 | decisions | Git으로 관리하는 결정 근거. decisions 명령의 날짜는 명시된 date 또는 해당 파일의 마지막 커밋 시각 |
 | review/active/index.html | dashboard를 실행한 시점의 현황. 실시간 판정은 status와 check-local 사용 |
 
+## 미완료 작업 관리
+
+1.6.0부터 마지막 CLI 상태 갱신 후 일정 기간이 지난 작업을 조회할 수 있습니다. 편집기에서 저장한 시각은 별도입니다. dashboard의 장기 미완료 기준은 기본 14일입니다. 목록은 확인용이며 시간이 지나도 자동으로 취소하지 않습니다.
+
+```sh
+project-docs task list --idle-days 14
+project-docs task status --task A
+project-docs task archive --task A --reason "다음 분기에 재검토"
+```
+
+A를 실제 작업 ID로 바꿉니다. 보관 전에 편집 내용과 승인 상태를 확인하고 필요한 변경만 task commit으로 커밋하세요. 미커밋 편집이나 진행 중인 의존 작업이 있으면 보관이 거절됩니다. 보관이 끝나면 ARCHIVED로 표시되고 Git 참조와 사유가 남습니다. 이후 확인할 때는 출력된 archived.ref를 사용합니다.
+
+```sh
+git show refs/project-docs/tasks/A
+```
+
+보관은 작업을 종료합니다. 나중에 적용하려면 최신 게시 기준에서 새 작업을 시작해 변경을 검토하고 다시 검증하세요. 미완료 상태로 계속 편집하려면 보관하지 않고 task resume을 사용합니다. 기존 task cancel은 미커밋 파일을 남겨 둡니다.
+
+## 게시 결정과 실패 기록
+
+```sh
+project-docs publish --task A --target local --reason "보관 기간 검토 결과 반영"
+project-docs decisions --published
+project-docs failures
+project-docs resolve-failure --run 실행ID --reason "수정 후 통과한 검증 ID와 검토 근거"
+```
+
+게시 시각·커밋·변경 사유·채택된 결정 근거를 서명한 게시 요약에서 조회합니다. 독립 작업은 해당 문서와 관련된 채택 결정, 요청, 필드, 전후 값도 기록합니다. --reason을 생략하면 작업 요청 또는 커밋 제목을 사용합니다. 일반 게시는 해당 후보에 포함된 채택 결정 전체를 표시합니다. 미결정은 자동 채택하지 않습니다. 원본의 결정 상태는 기존 decisions 명령을 사용합니다.
+
+실패는 자동 해결하지 않습니다. 원인과 후속 검증 결과를 확인한 뒤 해당 실행 ID에 해결 사유를 기록하세요. 이 명령은 검사 판정과 게시 자격을 바꾸지 않습니다. 상세 자료가 만료돼도 실패 ID·검사 오류·해결 사유는 남습니다.
+
 ## 용량과 정리
 
 ```sh
@@ -77,10 +108,13 @@ docs.yaml의 선택 설정입니다. 초기화 파일이 JSON 형태라면 같�
 ```yaml
 storage:
   cleanup: {enabled: true, after_publish: true}
-  retention: {previous_releases: 1, cache_days: 7}
-  limits: {cache_mb: 200, warning_mb: 500}
+  retention: {previous_releases: 1, cache_days: 7, candidate_days: 30, resolved_failure_days: 14, idle_days: 14}
+  limits: {cache_mb: 200, warning_mb: 500, total_mb: 1024}
 ```
 
-기본적으로 게시 성공 후 현재판과 직전 한 판, 미완료 작업, 재사용한 원 실행, 실패한 검사, 서명을 확인할 수 없는 기존 자료를 보호합니다. 이전판은 최소 하나입니다. 캐시 제한은 포인터 파일 합계에 적용하고 전체 용량은 경고 기준입니다. 미게시 후보와 실패 자료, 과거 버전의 실행 환경은 계속 남을 수 있습니다. 전체 용량을 강제로 제한하지 않습니다. 자동 정리를 끄면 명시적인 --apply만 정리합니다. 정리 도중 중단되면 --apply로 미완료 이동부터 처리합니다. 정리 경고는 게시 성공과 별도로 확인하세요.
+- 게시가 끝나면 기본적으로 현재판과 직전 한 판을 보호합니다. 이전판은 최소 한 개입니다. 보존 범위를 벗어난 게시의 상세 보고서, 사본, 더 이상 참조하지 않는 공통 실행 환경을 정리합니다. 서명한 게시 요약과 Git 이력은 유지합니다.
+- 1.6.0에서 등록한 미게시 후보는 마지막 생성 또는 검사 후 기본 30일, 해결 처리한 실패 자료는 해결일로부터 14일이 지나면 정리 대상입니다. 최신 후보, 진행 작업, 미해결 실패, 다른 검증이 재사용한 원 증거, 변경·미등록 자료는 보호합니다. 연결된 보호 조건이 있으면 기간이 지나도 유지합니다.
+- cache_mb는 캐시 포인터와 대응하는 검사 증거 파일을 합한 값입니다. total_mb는 storage에 표시되는 6개 영역의 정리 목표입니다. 단위는 MiB이며 .git은 제외합니다. 전체 목표를 초과하면 캐시와 참조 없는 성공 검사부터 정리합니다. 보호 자료를 강제로 지우지 않으므로 정리 후에도 초과할 수 있습니다. cleanup --preview에서 bytes는 예상 정리량, remainingExcess는 정리 후 예상 초과량입니다. 실제 결과는 storage로 다시 확인하세요.
+- 자동 정리를 끄면 명시적인 --apply만 정리합니다. 정리 도중 중단되면 --apply로 미완료 이동부터 처리합니다. 정리 경고는 게시 성공과 별도로 확인하세요.
 
 1.4 계열의 서명된 자료는 그대로 둡니다. `migrate --preview`로 이전 목록을 확인하고 `migrate --apply`로 등록합니다. 게시 ID와 잠금이 유지될 때 `migrate --rollback`으로 등록을 취소합니다. 이 과정은 이전 자료를 삭제하거나 변환하지 않습니다. [도구와 잠금 갱신](operations.md)은 별도로 진행합니다. 이전판에서 사용하던 미완료 작업은 해당 버전에서 마무리한 후 전환하세요.

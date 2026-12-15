@@ -179,11 +179,13 @@ function build(m) {
   const manifest = { ...snapshot(m, files), commit, config: m.c }
   const id = sha(manifest).slice(0, 24),
     dir = safe('dist/candidates/' + id)
-  if (!exists(dir)) {
+  const fresh = !exists(dir)
+  if (fresh) {
     for (const [k, v] of Object.entries(out)) write(dir + '/site/' + safe(k), v)
     write(dir + '/manifest.json', manifest)
   }
   candidate(id, m)
+  require('../storage/inventory.cjs').built(id, dir, fresh)
   return { id, dir, files }
 }
 function candidate(id, m) {

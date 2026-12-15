@@ -54,12 +54,13 @@ function advance(tx, phase) {
   trust.save(journal, 'transaction', tx)
 }
 function recover(run) {
-  const { prior, next, phase } = trust.load(safe(journal), 'transaction')
+  const { prior, next, phase, receipt } = trust.load(safe(journal), 'transaction')
   const active = revision(),
     old = safe('archive/' + next.run)
   // 상태가 이미 기록됐다면 검증된 새 게시를 유지한다.
   if (sha(active) === sha(next)) {
     const check = handoff(next, run + '-committed')
+    if (receipt) require('../storage/inventory.cjs').record(receipt)
     fs.unlinkSync(journal)
     return { ...check, phase, action: '커밋된 게시 유지' }
   }
@@ -190,7 +191,19 @@ function command(cmd, opt) {
           inspect(stage, a)
           confirm(id)
           compare(prior, opt['expected-publication'])
-          const tx = { prior, next }
+          const retention = require('../storage/manage.cjs')
+          const receipt = require('../storage/inventory.cjs').publication(next, prior, v)
+          const adopted = Object.values(m.pending)
+            .filter(
+              (d) => d.status === 'adopted' && (!opt.change || d.related.includes(opt.change.doc)),
+            )
+            .map(({ id, basis, date, file }) => ({ id, basis, date, file }))
+          receipt.decision = {
+            reason: opt.reason || opt.change?.request || git('log', '-1', '--format=%s', a.commit),
+            change: opt.change,
+            adopted,
+          }
+          const tx = { prior, next, receipt }
           advance(tx, 'PREPARED')
           own = true
           if (prior) fs.renameSync(target, old)
@@ -202,12 +215,11 @@ function command(cmd, opt) {
           compare(prior, opt['expected-publication'])
           advance(tx, 'CHECKED')
           trust.save(state, 'publication', next)
+          retention.record(receipt)
           rec.publication = next
           fs.unlinkSync(journal)
           own = false
           try {
-            const retention = require('../storage/manage.cjs')
-            retention.record(next, prior, v)
             rec.cleanup = retention.afterPublish(m.c)
           } catch (e) {
             rec.cleanup = { status: 'NOT_RUN', reason: e.message }
@@ -226,12 +238,21 @@ function command(cmd, opt) {
       }
     process.exitCode = 1
   } finally {
-    if (release) release()
     rec.ended = now()
     // 성공한 상태 재확인은 최신 기록 하나만 유지한다.
     const dir =
       cmd === 'check-local' && rec.status === 'PASS' ? 'history/local-latest' : 'history/' + run
-    report(dir, '게시와 실제 경로 확인', rec)
+    try {
+      report(dir, '게시와 실제 경로 확인', rec)
+      if (cmd === 'publish' && rec.status === 'PASS' && rec.publication) {
+        const { digest, record } = require('../storage/inventory.cjs')
+        const file = safe('history/publications/' + run + '.json')
+        const entry = trust.load(file, 'publications/' + run)
+        if (fs.readdirSync(dir).length === 2) record({ ...entry, reportDigest: digest(dir) })
+      }
+    } finally {
+      if (release) release()
+    }
   }
   return rec
 }

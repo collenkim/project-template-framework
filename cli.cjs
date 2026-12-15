@@ -8,7 +8,18 @@ async function main() {
   if (cmd === 'init') return require('./src/project/initialize.cjs').init(destination, opt)
   if (opt.task || opt.isolated || opt.action === 'list' || cmd === 'conflicts')
     return require('./src/tasks/manage.cjs').run(cmd, opt)
-  if (['storage', 'cleanup', 'dashboard', 'history', 'decisions', 'migrate'].includes(cmd))
+  if (
+    [
+      'failures',
+      'resolve-failure',
+      'storage',
+      'cleanup',
+      'dashboard',
+      'history',
+      'decisions',
+      'migrate',
+    ].includes(cmd)
+  )
     return require('./src/storage/manage.cjs').run(cmd, opt)
   return require('./src/harness/workflow.cjs').dispatch(cmd, opt, () => {
     if (['lock', 'upgrade', 'approve-cases'].includes(cmd))

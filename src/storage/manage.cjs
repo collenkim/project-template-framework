@@ -5,8 +5,8 @@ const { entries, record, ledger, storage, policy } = require('./inventory.cjs')
 const { cleanup } = require('./cleanup.cjs')
 function afterPublish(c) {
   if (!policy(c).auto) return { status: 'EXCLUDED', reason: '자동 정리 해제' }
-  const { bytes, items } = cleanup(c, true)
-  return { status: 'PASS', bytes, count: items.length }
+  const { bytes, items, remainingExcess } = cleanup(c, true)
+  return { status: 'PASS', bytes, count: items.length, remainingExcess }
 }
 function decisions() {
   const out = []
@@ -59,10 +59,20 @@ function migrate(opt) {
     policy: '이전 자료 보호 · 원본과 잠금 변경 없음',
   }
 }
+function published() {
+  return ledger('publications').map(({ run, at, commit, task, decision }) => ({
+    run,
+    at,
+    commit,
+    task,
+    ...(decision || { reason: '이전 게시 기록 · 사유 없음' }),
+  }))
+}
 function run(cmd, opt) {
   const c = require('../project/setup.cjs').config()
   if (cmd === 'storage') return storage(c)
-  if (cmd === 'decisions') return decisions()
+  if (cmd === 'failures') return require('./lifecycle.cjs').failures()
+  if (cmd === 'decisions') return opt.published ? published() : decisions()
   if (cmd === 'history') return ledger('publications')
   if (cmd === 'dashboard') {
     const all = S.list()
@@ -75,6 +85,11 @@ function run(cmd, opt) {
         .filter((t) => !S.terminal(t))
         .map((t) => require('../tasks/manage.cjs').conflicts(t, all)),
       결정: decisions(),
+      게시결정: published(),
+      장기미완료: S.idle(all, policy(c).idleDays),
+      실패: require('./lifecycle.cjs')
+        .failures()
+        .filter((v) => !v.resolution),
       용량: storage(c),
       복구필요: ['dist/transaction.json', 'dist/cleanup.json'].filter(exists),
     }
@@ -87,6 +102,7 @@ function run(cmd, opt) {
   }
   const unlock = require('../publishing/publication.cjs').acquire()
   try {
+    if (cmd === 'resolve-failure') return require('./lifecycle.cjs').resolve(opt.run, opt.reason)
     return cmd === 'cleanup' ? cleanup(c, !!opt.apply) : migrate(opt)
   } finally {
     unlock()

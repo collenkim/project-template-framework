@@ -41,7 +41,7 @@ function start(opt) {
     id = 'T-' + uid(),
     requires = opt.requires?.split(',') || []
   for (const r of requires)
-    ok(S.load(r).state !== 'CANCELLED', 'DEPENDENCY', r, '유효한 작업', '취소')
+    ok(!['CANCELLED', 'ARCHIVED'].includes(S.load(r).state), 'DEPENDENCY', r, '유효한 작업', '취소')
   const path = S.tree(id, base)
   try {
     const { context, task } = child(path, 'task', opt)
@@ -159,6 +159,7 @@ function publish(t, opt) {
   const rec = require('../publishing/publication.cjs').command('publish', {
     ...opt,
     initialHead: a.initialHead,
+    change: { doc: t.doc, field: t.field, ...a.delta, request: t.request },
     artifact: a.artifact,
     sourceRoot: a.path,
     'expected-publication': a.prior,
@@ -186,6 +187,20 @@ function execute(t, cmd, opt) {
     return info
   }
   ok(!S.terminal(t), 'CLOSED', t.id, '열린 작업', t.state)
+  if (action === 'archive') {
+    ok(S.cleanTree(t.path), 'DIRTY', t.path, '작업 커밋 후 보관', '편집 중')
+    const dependents = S.list()
+      .filter((u) => !S.terminal(u) && u.requires.includes(t.id))
+      .map((u) => u.id)
+    ok(!dependents.length, 'DEPENDENCY', t.id, '선행 작업으로 사용되지 않음', dependents)
+    child(t.path, 'scope')
+    t.commit = git('-C', t.path, 'rev-parse', 'HEAD')
+    const ref = 'refs/project-docs/tasks/' + t.id
+    git('update-ref', ref, t.commit)
+    t.archived = { at: now(), reason: opt.reason, ref }
+    t.state = 'ARCHIVED'
+    return close(t)
+  }
   if (action === 'cancel') {
     t.state = 'CANCELLED'
     return close(t)
@@ -234,7 +249,10 @@ function execute(t, cmd, opt) {
 }
 function run(cmd, opt) {
   if (opt.isolated) return S.locked('registry', () => start(opt))
-  if (opt.action === 'list') return S.list().map(S.brief)
+  if (opt.action === 'list')
+    return opt['idle-days'] !== undefined
+      ? S.idle(S.list(), Number(opt['idle-days']))
+      : S.list().map(S.brief)
   if (cmd === 'conflicts') {
     const all = S.list()
     return all.filter((t) => !S.terminal(t)).map((t) => conflicts(t, all))
@@ -242,10 +260,10 @@ function run(cmd, opt) {
   return S.locked(opt.task, () => {
     const t = S.load(opt.task)
     try {
-      delete t.error
+      if (!['status', 'resume'].includes(opt.action)) delete t.error
       return execute(t, cmd, opt)
     } catch (e) {
-      if (!S.terminal(t)) {
+      if (!S.terminal(t) && !['status', 'resume'].includes(opt.action)) {
         t.error = { code: e.code, message: e.message, location: e.location }
         S.save(t)
       }

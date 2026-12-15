@@ -2,6 +2,8 @@ const { fs, p, git, ok, safe, sha, json, exists, uid, read } = require('../share
 const trust = require('../shared/trust.cjs'),
   S = require('../tasks/store.cjs')
 const { entries, digest, size, ledger, policy } = require('./inventory.cjs')
+const lifecycle = require('./lifecycle.cjs')
+const { storage } = require('./inventory.cjs')
 const journal = 'dist/cleanup.json'
 function guard(write) {
   fs.mkdirSync(safe('history'), { recursive: true })
@@ -15,6 +17,8 @@ function guard(write) {
   return () => db.close()
 }
 function plan(c) {
+  const usage = storage(c),
+    pressure = usage.excess > 0
   const keep = policy(c),
     pub = S.revision(),
     all = ledger('publications'),
@@ -42,12 +46,25 @@ function plan(c) {
   for (let i = 0; at && i <= keep.previous; i++) {
     protectedRuns.add(at)
     const row = all.find((r) => r.run === at)
-    if (!row) break
+    if (!row) {
+      // 이전 버전, 누락된 장부 또는 복구 중인 경우 다음 게시본을 추정하지 않는다.
+      for (const r of all) protectedRuns.add(r.run)
+      break
+    }
     pinned.add(row.artifact)
     at = row.previous
   }
   const expired = new Set()
   for (const r of all) {
+    // archive/<게시 ID> 경로에는 해당 게시가 교체한 이전 화면이 들어 있다.
+    if (
+      pub &&
+      r.previousHash &&
+      r.previous &&
+      all.some((x) => x.run === r.previous) &&
+      !protectedRuns.has(r.previous)
+    )
+      add('archive/' + r.run, r.previousHash, '과거 게시 화면')
     if (protectedRuns.has(r.run) || !pub) {
       hold('archive/releases/' + r.run, '현재·복구·진행 작업')
       pinned.add(r.artifact)
@@ -56,20 +73,28 @@ function plan(c) {
     }
     expired.add(r.artifact)
     add('archive/releases/' + r.run, r.releaseDigest, '보존 범위 밖의 완료 게시')
-    if (r.previousHash) add('archive/' + r.run, r.previousHash, '과거 게시 화면')
+    if (r.reportDigest) add('history/' + r.run, r.reportDigest, '영구 요약이 남은 이전 게시 상세')
   }
-  const cutoff = Date.now() - keep.days * 86400000
+  lifecycle.runtimes(all, items, add, hold)
+  const cutoff = Date.now() - (pressure ? 0 : keep.days) * 86400000
   const cache = entries('history/cache', /^[a-f0-9]{64}\.json$/)
     .map((f) => {
       const key = p.basename(f, '.json'),
         r = trust.load(f, 'cache/' + key)
       ok(sha(r) === read(safe(f + '.sha256')), 'CACHE', f, '서명과 지문 일치', '불일치')
-      return { f, r, time: fs.statSync(f).mtimeMs, bytes: size(f) + size(f + '.sha256') }
+      const evidence = safe('history/' + r.origin + '/checks/' + r.id)
+      return {
+        f,
+        r,
+        time: fs.statSync(f).mtimeMs,
+        bytes: size(f) + size(f + '.sha256') + size(evidence),
+      }
     })
     .sort((a, b) => b.time - a.time)
   let total = 0
+  const cacheBytes = cache.reduce((n, c) => n + c.bytes, 0)
   for (const { f, r, time, bytes } of cache) {
-    if (time <= cutoff || total + bytes > keep.cacheBytes) {
+    if (pressure || time <= cutoff || total + bytes > keep.cacheBytes) {
       add(f, digest(f), '기간 또는 용량 초과 캐시')
       add(f + '.sha256', digest(f + '.sha256'), '동반 지문')
     } else {
@@ -77,11 +102,8 @@ function plan(c) {
       sources.add(r.origin)
     }
   }
-  for (const v of runs)
-    if (v.status !== 'PASS') {
-      pinned.add(v.artifact)
-      sources.add(v.run)
-    }
+  lifecycle.protectFailures(runs, keep, pinned, sources)
+  const managed = lifecycle.candidates({ keep, pinned, expired, runs, sources, hold, add })
   for (const f of entries('history/verified', /^[a-f0-9]{24}\.json$/)) {
     const id = p.basename(f, '.json'),
       v = trust.load(f, 'verified/' + id)
@@ -89,6 +111,7 @@ function plan(c) {
       sources.add(v.run)
       continue
     }
+    if (managed.has(id)) continue
     const dir = 'dist/candidates/' + id
     if (!exists(dir)) continue
     const manifest = json(safe(dir + '/manifest.json'))
@@ -105,15 +128,31 @@ function plan(c) {
     add(f, digest(f), '만료 후보의 검증 포인터')
   }
   for (const v of runs)
-    if (Date.parse(v.at) > cutoff && !expired.has(v.artifact)) sources.add(v.run)
+    if (v.status === 'PASS' && Date.parse(v.at) > cutoff && !expired.has(v.artifact))
+      sources.add(v.run)
   const byId = new Map(runs.map((v) => [v.run, v]))
   for (const id of sources) for (const origin of byId.get(id)?.origins || []) sources.add(origin)
   for (const v of runs) {
-    if (!sources.has(v.run) && v.status === 'PASS')
-      add('history/' + v.run, v.digest, '참조 없는 성공 검사')
+    if (!sources.has(v.run))
+      add(
+        'history/' + v.run,
+        v.digest,
+        v.status === 'PASS' ? '참조 없는 성공 검사' : '해결 확인 후 보존 기간이 지난 검사',
+      )
     else hold('history/' + v.run, '검증 근거 또는 실패 보존')
   }
-  return { items, protectedPaths, bytes: items.reduce((n, i) => n + i.bytes, 0) }
+  const bytes = items.reduce((n, i) => n + i.bytes, 0)
+  return {
+    items,
+    protectedPaths,
+    bytes,
+    cacheBytes,
+    retainedCacheBytes: total,
+    before: usage.bytes,
+    budget: keep.budget,
+    pressure,
+    remainingExcess: Math.max(0, usage.excess - bytes),
+  }
 }
 
 function resume() {

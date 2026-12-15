@@ -45,6 +45,9 @@ test('S01~S06 공통 실행 환경 · 재검사 정리 · 용량 · 미리보기
   const after = ok('cleanup', '--apply')
   assert.equal(after.applied, true)
   assert.equal(exists(a.dir), false)
+  assert.equal(exists('history/' + a.r.run + '/index.html'), false)
+  assert.ok(exists('history/publications/' + a.r.run + '.json'))
+  assert.equal(exists('archive/' + b.r.run), false)
   assert.equal(exists('dist/candidates/' + a.id), false)
   assert.equal(exists('history/' + a.v.run), false)
   assert.ok(exists(b.dir) && exists(c.dir) && exists('archive/' + c.r.run))
@@ -88,7 +91,9 @@ test('정리 도중 종료되면 이동을 복원하거나 이미 확정한 정�
   const { ok, bad, publish, exists, cwd, env, top } = fixture(t)
   const { id } = publish(1)
   const hook = p.join(top, 'stop.cjs')
-  fs.writeFileSync(hook, `
+  fs.writeFileSync(
+    hook,
+    `
     const fs = require('node:fs'), rename = fs.renameSync
     fs.renameSync = (src,dst) => {
       rename(src,dst)
@@ -96,7 +101,8 @@ test('정리 도중 종료되면 이동을 복원하거나 이미 확정한 정�
       const done = dst === 'dist/cleanup.json' && JSON.parse(fs.readFileSync(dst)).done
       if (process.env.PHASE === 'moving' ? moved : done) process.exit(35)
     }
-  `)
+  `,
+  )
   for (const phase of ['moving', 'done']) {
     const result = require('node:child_process').spawnSync(
       process.execPath,
