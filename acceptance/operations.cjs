@@ -54,7 +54,7 @@ check('독립 겹침',overlap('links','aggregate')||overlap('aggregate','side'))
 for(const [x,y] of [['structure','aggregate'],['aggregate','same'],['same','nested'],['aggregate','nested']])check('직렬 '+x+' '+y,!overlap(x,y))
 extra();fs.unlinkSync(b+"/tests/extra.cjs");lock(b);verifyAll()
 const pair=lab+'/pair-'+base+'.cjs'
-put(pair,`const cp=require('node:child_process');Promise.all([0,1].map(()=>new Promise(r=>{const p=cp.spawn(process.execPath,[process.argv[2],'publish','--artifact',process.argv[3],'--target','local']);let s='';p.stdout.on('data',x=>s+=x);p.on('exit',code=>r({code,s}))}))).then(x=>console.log(JSON.stringify(x)))`)
+put(pair,`const cp=require('node:child_process');Promise.all([0,1].map(()=>new Promise(r=>{const p=cp.spawn(process.execPath,[process.argv[2],'publish','--artifact',process.argv[3],'--target','local']);let s='';p.stdout.on('data',x=>s+=x);p.on('close',code=>r({code,s}))}))).then(x=>console.log(JSON.stringify(x)))`)
 const outputs=JSON.parse(cp.execFileSync(process.execPath,[pair,cli(),vId],{cwd:b,encoding:'utf8'}))
 for(const v of outputs)record(b,'project-docs publish --artifact '+vId+' --target local',v.code,JSON.parse(v.s),v.code?'BUSY':'PASS')
 check('단일 교체',outputs.filter(v=>v.code===0).length,1)

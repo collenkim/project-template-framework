@@ -1,11 +1,24 @@
 const crypto = require('node:crypto')
 const { fs, p, ok, exists, git, sha, uid, json, read } = require('./base.cjs')
 
+// Node 권한 모드는 허용한 경로에서도 fsync를 거부한다.
+// 동기 쓰기 플래그를 지원하는 OS에서는 열 때 요청하고, 닫은 뒤 실제 바이트도 확인한다.
+function writeNew(file, content, mode = 0o666) {
+  if (!process.permission) {
+    fs.writeFileSync(file, content, { flag: 'wx', mode, flush: true })
+    return
+  }
+  const { O_WRONLY, O_CREAT, O_EXCL, O_SYNC } = fs.constants
+  const flag = O_SYNC ? O_WRONLY | O_CREAT | O_EXCL | O_SYNC : 'wx'
+  fs.writeFileSync(file, content, { flag, mode })
+  ok(fs.readFileSync(file).equals(Buffer.from(content)), 'WRITE', file, '기록 일치', '불일치')
+}
+
 // 기록 파일과 다른 경계에 있는 키로 용도와 대상까지 묶는다.
 function atomic(file, data) {
   fs.mkdirSync(p.dirname(file), { recursive: true })
   const tmp = file + '.' + uid() + '.tmp'
-  fs.writeFileSync(tmp, JSON.stringify(data, null, 2) + '\n', { flag: 'wx', flush: true })
+  writeNew(tmp, JSON.stringify(data, null, 2) + '\n')
   fs.renameSync(tmp, file)
 }
 function keyPath() {
@@ -24,11 +37,7 @@ function keys(create) {
     fs.mkdirSync(p.dirname(file), { recursive: true })
     const pair = crypto.generateKeyPairSync('ed25519')
     try {
-      fs.writeFileSync(file, pair.privateKey.export({ format: 'pem', type: 'pkcs8' }), {
-        flag: 'wx',
-        mode: 0o600,
-        flush: true,
-      })
+      writeNew(file, pair.privateKey.export({ format: 'pem', type: 'pkcs8' }), 0o600)
     } catch (e) {
       if (e.code !== 'EEXIST') throw e
     }

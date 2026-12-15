@@ -1,4 +1,5 @@
 const fs=require('node:fs'),p=require('node:path'),cp=require('node:child_process'),crypto=require('node:crypto'),assert=require('node:assert/strict')
+const { matches } = require('./judgment.cjs')
 const w=p.resolve(process.argv[2]||'.'),local=p.join(w,'results'),lab=p.join(local,'lab'),bundle=p.join(local,'bundle'),A=p.join(w,'orders-docs'),B=p.join(w,'observations-docs')
 if(!p.basename(w).startsWith('docs-accept-')||!fs.existsSync(lab+'/release/node_modules'))throw Error('npm run test:acceptance로 격리 사본을 준비하세요.')
 const sha=s=>crypto.createHash('sha256').update(s).digest('hex'),read=f=>fs.readFileSync(f,'utf8'),json=f=>JSON.parse(read(f)),exists=fs.existsSync
@@ -8,10 +9,10 @@ let prefix=p.join(lab,'release'),R='R01',label='',base=Date.now()+'',cli=()=>p.j
 function section(n,title){R='R'+String(n).padStart(2,'0');label=title;console.log(R,title)}
 function record(cwd,cmd,exit,out,expected,extra={}){
  const dir=p.join(local,'evidence',R),f=p.join(dir,'cases.json'),cases=exists(f)?json(f):[]
- const match=expected==='PASS'?exit===0:exit!==0&&JSON.stringify(out).includes(expected)
+ const match=matches(exit,out,expected)
  const i=cases.length+1,payload=p.join(dir,i+'.json')
  put(payload,out)
- cases.push({no:i,case:label,cwd:rel(cwd),cmd,exit,expected,status:match?'PASS':'FAIL',mode:'EXECUTED',evidence:rel(payload),observed:out.status||out.code||String(JSON.stringify(out)).slice(0,100),...extra})
+ cases.push({no:i,case:label,cwd:rel(cwd),cmd,exit,expected,status:match?'PASS':'FAIL',mode:'EXECUTED',evidence:rel(payload),sha256:sha(fs.readFileSync(payload)),observed:out?.error?.code||out?.code||out?.status||String(JSON.stringify(out)).slice(0,100),...extra})
  put(f,cases)
  if(!match)throw Error(JSON.stringify({R,label,cmd,exit,expected,out}).slice(0,2000))
 }

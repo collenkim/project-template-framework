@@ -12,7 +12,7 @@
 npm ci
 npm test
 npm run bundle
-npm run test:acceptance -- --orders ../orders-docs --observations ../observations-docs --output ../project-docs-local/v1.5.0
+npm run test:acceptance -- --orders ../orders-docs --observations ../observations-docs --output ../project-docs-local/v1.8.1
 ~~~
 
 예제 경로를 생략하면 위와 같은 형제 폴더를 찾습니다. --output을 생략하면 OS 임시 폴더를 사용합니다. 설치할 묶음은 artifacts/latest.json이 가리키는 최신 로컬 생성본입니다. 따로 받은 묶음은 --bundle 경로를 지정합니다. 예제 디렉터리 대신 신뢰할 수 있는 git archive의 .tar 경로를 넘길 수도 있습니다.
@@ -28,6 +28,10 @@ npm run test:acceptance -- --orders ../orders-docs --observations ../observation
 | results/demo.json, results/impact.json | 시연 후보·커밋·게시 번호와 소비 경로 |
 | orders-docs, observations-docs | 이 실행에서 생성한 Git 사본과 실제 dist/local 경로 |
 | results/lab | 결함 주입·다음 버전 설치·경합 전용 사본 |
+
+1.8.1부터 오류 주입은 비정상 종료와 함께 오류 식별자, 상태 또는 조건별 미확인 사유를 정확하게 대조합니다. 강제 종료 시험은 중단 지점과 실제 기록 경로도 대조합니다. R13의 미연결 사례는 검사 코드의 `ASSERTION_ID`와 업무 조건의 `NOT_RUN` 및 미연결 사유를 각각 확인합니다. 각 사례의 `sha256`은 해당 증거 파일의 지문이며, 요약에 있는 항목별 `sha256`은 `cases.json`의 지문입니다. 최종 판정 전에 파일 누락과 지문 불일치를 검사합니다. 인수 기록은 로컬 대조용이며 별도로 서명하지 않습니다.
+
+R01은 개발 원본을 읽을 수 없는 Node 권한 모드에서 초기화, 검증, 빌드를 실행합니다. 이 모드에서는 Node가 `fsync`를 막으므로 파일을 배타적으로 생성하고 닫은 뒤 내용을 대조합니다. 지원하는 OS에서는 `O_SYNC`도 사용합니다. Windows의 제한 모드에서 재읽기는 전원 차단 시 영속성까지 보장하지 않습니다. 일반 실행은 기존의 `flush: true`를 유지합니다.
 
 인수 스크립트는 실행기 내부 단계입니다. demo.cjs 등을 원본 저장소에 직접 실행하지 않습니다. 임시 사본의 Git 관리 폴더에는 시험용 서명키가 있으므로 결과 전달 시 폴더 전체를 외부에 공유하지 않습니다.
 

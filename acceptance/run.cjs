@@ -3,6 +3,7 @@ const fs = require('node:fs'),
   p = require('node:path'),
   cp = require('node:child_process'),
   os = require('node:os')
+const { inspectCases } = require('./judgment.cjs')
 const { version, name } = require('../package.json')
 const args = require('node:util').parseArgs({
   options: Object.fromEntries(
@@ -69,22 +70,16 @@ const summary = {
   status: 'NOT_RUN',
   stages: Object.fromEntries(stages.map((k) => [k, 'NOT_RUN'])),
 }
-function report() {
+function report(complete = false) {
   summary.results = {}
   for (let i = 1; i <= 16; i++) {
-    const id = 'R' + String(i).padStart(2, '0'),
-      file = p.join(local, 'evidence', id, 'cases.json')
-    const cases = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : []
-    summary.results[id] = {
-      cases: cases.length,
-      status: cases.some((x) => x.status === 'FAIL')
-        ? 'FAIL'
-        : !cases.length
-          ? 'NOT_RUN'
-          : summary.status === 'PASS'
-            ? 'PASS'
-            : '부분 기록',
-    }
+    const id = 'R' + String(i).padStart(2, '0')
+    summary.results[id] = inspectCases(local, id, complete)
+  }
+  if (complete) {
+    summary.status = Object.values(summary.results).every((x) => x.status === 'PASS')
+      ? 'PASS'
+      : 'FAIL'
   }
   fs.writeFileSync(p.join(local, 'summary.json'), JSON.stringify(summary, null, 2))
 }
@@ -120,15 +115,12 @@ try {
     summary.stages[key] = 'PASS'
     report()
   }
-  summary.status = 'PASS'
-  report()
-  if (Object.values(summary.results).some((x) => x.status !== 'PASS'))
-    throw Error('인수 사례 미실행')
+  report(true)
+  if (summary.status !== 'PASS') throw Error('인수 사례 미실행 또는 증거 오류')
   console.log('R01~R16 PASS', local)
 } catch (e) {
   summary.status = 'FAIL'
   console.error(e.message)
   process.exitCode = 1
-} finally {
   report()
 }
