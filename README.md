@@ -7,7 +7,7 @@ Git으로 관리하는 설계 문서를 HTML로 만들고, 변경 영향을 확�
 | 하고 싶은 일 | 시작할 곳 |
 | --- | --- |
 | 처음 내려받아 HTML 한 장 만들기 | [빠른 시작](#빠른-시작) |
-| AI와 함께 한 필드 수정·검토·인계 | [하네스 사용법](docs/harness.md) |
+| AI와 함께 원본 수정·검토·인계 | [하네스 사용법](docs/harness.md) |
 | 기존 프로젝트 편집·검증·게시 | [작업 순서와 CLI 사용법](docs/usage.md) |
 | 문서 유형 선택·참조 연결·확장 등록 | [원본 작성법](docs/authoring.md) |
 | 잠금 변경·오류 해결·게시 복구 | [운영 가이드](docs/operations.md) |
@@ -94,6 +94,8 @@ node cli.cjs init ../team-docs --kinds glossary,policy --harness
 게시 후 기본적으로 현재판과 직전판을 보존합니다. `project-docs storage`로 용량을, `project-docs cleanup --preview`로 정리 대상과 보호 이유를 확인합니다. [두 작업을 순서대로 게시하는 방법과 보관 기준](docs/parallel.md)을 참고하세요.
 
 1.6.0부터 `project-docs task list --idle-days 14`로 장기 미완료 작업을, `project-docs decisions --published`로 게시 당시의 변경 사유와 채택 근거를 확인합니다. `project-docs failures`로 미해결 검사도 확인하세요. 보관 기간과 용량 목표를 초과해도 진행 중인 작업과 미해결 실패 자료는 유지됩니다.
+
+1.7.0에서는 한 작업에 여러 문서와 필드를 묶을 수 있습니다. `--also "P#title,G#terms.확인"`으로 추가 범위를 지정하고, 작업을 넘길 때는 `task transfer`로 담당자와 사유를 기록합니다. 게시 후 `task sync --task 작업ID --preview`로 master에 반영할 파일을 확인하세요. [여러 필드 변경과 인계 예제](docs/parallel.md)를 참고하세요.
 
 ## 다음 작업
 

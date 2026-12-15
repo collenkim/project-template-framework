@@ -195,7 +195,10 @@ function command(cmd, opt) {
           const receipt = require('../storage/inventory.cjs').publication(next, prior, v)
           const adopted = Object.values(m.pending)
             .filter(
-              (d) => d.status === 'adopted' && (!opt.change || d.related.includes(opt.change.doc)),
+              (d) =>
+                d.status === 'adopted' &&
+                (!opt.change ||
+                  (opt.change.fields || [opt.change]).some((item) => d.related.includes(item.doc))),
             )
             .map(({ id, basis, date, file }) => ({ id, basis, date, file }))
           receipt.decision = {

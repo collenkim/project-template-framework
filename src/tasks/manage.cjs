@@ -1,10 +1,11 @@
 const { p, cp, ok, uid, now, git, safe, exists } = require('../shared/base.cjs')
+const { targets, impact } = require('../harness/targets.cjs')
 const S = require('./store.cjs'),
   merge = require('./merge.cjs')
 function child(dir, cmd, opt = {}) {
   const args = [cmd, ...(opt.action ? [opt.action] : cmd === 'scope' ? ['check'] : [])]
   for (const [k, v] of Object.entries(opt)) {
-    if (['task', 'action', 'isolated', 'requires'].includes(k) || v === undefined) continue
+    if (['task', 'action', 'isolated', 'requires', 'owner'].includes(k) || v === undefined) continue
     args.push('--' + k)
     if (v !== true) args.push(v)
   }
@@ -42,10 +43,11 @@ function start(opt) {
     requires = opt.requires?.split(',') || []
   for (const r of requires)
     ok(!['CANCELLED', 'ARCHIVED'].includes(S.load(r).state), 'DEPENDENCY', r, '유효한 작업', '취소')
+  ok(new Set(requires).size === requires.length, 'DEPENDENCY', id, '중복 없는 선행 작업', requires)
   const path = S.tree(id, base)
   try {
-    const { context, task } = child(path, 'task', opt)
-    const { direct, indirect, sources, checks, file } = context
+    const { context, task, targets: selected, contexts } = child(path, 'task', opt)
+    const { file } = context
     return S.save({
       id,
       path,
@@ -60,7 +62,9 @@ function start(opt) {
       field: opt.field,
       expectation: opt.expectation,
       inner: task,
-      impact: { direct, indirect, sources, checks },
+      targets: selected,
+      impact: impact(contexts),
+      owner: opt.owner,
     })
   } catch (e) {
     S.removeTree(path, base)
@@ -69,26 +73,47 @@ function start(opt) {
 }
 function conflicts(t, all) {
   const other = all.filter((u) => !S.terminal(u) && u.id !== t.id)
+  const fields = targets(t)
+  const scope = new Set([
+    ...fields.map((x) => x.doc),
+    ...t.impact.direct,
+    ...t.impact.indirect,
+    ...t.impact.sources,
+  ])
+  const overlaps = other.flatMap((u) =>
+    fields
+      .filter((x) => targets(u).some((y) => x.doc === y.doc && x.field === y.field))
+      .map((x) => ({ task: u.id, doc: x.doc, field: x.field })),
+  )
   return {
     task: t.id,
+    fields: overlaps,
+    dependents: other.filter((u) => u.requires.includes(t.id)).map((u) => u.id),
     waiting: t.requires.filter((id) => S.load(id).state !== 'PUBLISHED'),
     overlaps: other
       .filter(
         (u) =>
-          (t.doc === u.doc && u.field === t.field) ||
+          overlaps.some((x) => x.task === u.id) ||
           (t.expectation && u.expectation === t.expectation),
       )
       .map((u) => u.id),
-    related: other
-      .filter((u) =>
-        [t.doc, ...t.impact.direct, ...t.impact.indirect, ...t.impact.sources].includes(u.doc),
-      )
-      .map((u) => u.id),
+    related: other.filter((u) => targets(u).some((x) => scope.has(x.doc))).map((u) => u.id),
   }
 }
 function check(t) {
   const { waiting, overlaps } = conflicts(t, S.list())
   ok(!waiting.length, 'DEPENDENCY', t.id, '선행 게시 완료', waiting)
+  for (const id of t.requires) {
+    const dep = S.load(id),
+      head = S.commitOf(S.revision())
+    ok(
+      dep.ready?.commit && git('merge-base', dep.ready.commit, head) === dep.ready.commit,
+      'DEPENDENCY',
+      id,
+      '선행 게시 커밋 포함',
+      head,
+    )
+  }
   ok(!overlaps.length, 'CONFLICT', t.id, '같은 필드·기대값 작업 해결', overlaps)
 }
 function clean(t) {
@@ -159,7 +184,13 @@ function publish(t, opt) {
   const rec = require('../publishing/publication.cjs').command('publish', {
     ...opt,
     initialHead: a.initialHead,
-    change: { doc: t.doc, field: t.field, ...a.delta, request: t.request },
+    change: {
+      ...a.delta[0],
+      fields: a.delta,
+      request: t.request,
+      owner: t.owner,
+      requires: t.requires,
+    },
     artifact: a.artifact,
     sourceRoot: a.path,
     'expected-publication': a.prior,
@@ -181,12 +212,44 @@ function execute(t, cmd, opt) {
     const info = S.brief(t)
     if (!S.terminal(t)) {
       info.local = child(t.path, 'task', { action: 'status' })
+      const transfer = t.transfers?.at(-1)
+      if (transfer) info.changedSinceTransfer = transfer.digest !== info.local.scope?.digest
       if (info.recheck) info.current = 'STALE'
       else info.current = info.local.current
     }
     return info
   }
+  if (
+    t.owner &&
+    cmd !== 'feedback' &&
+    cmd !== 'scope' &&
+    cmd !== 'status' &&
+    cmd !== 'handoff' &&
+    !(action === 'sync' && opt.preview)
+  )
+    ok(
+      process.env.PROJECT_DOCS_ACTOR === t.owner,
+      'OWNER',
+      t.id,
+      t.owner,
+      process.env.PROJECT_DOCS_ACTOR || '담당자 지정 필요',
+    )
+  if (action === 'sync') return require('./sync.cjs').sync(t, opt)
   ok(!S.terminal(t), 'CLOSED', t.id, '열린 작업', t.state)
+  if (action === 'transfer') {
+    ok(t.owner && t.owner !== opt.to, 'OWNER', t.id, '다른 담당자에게 인계', opt.to)
+    const scope = child(t.path, 'scope')
+    ;(t.transfers ??= []).push({
+      from: t.owner,
+      to: opt.to,
+      at: now(),
+      reason: opt.reason,
+      digest: scope.digest,
+      changed: scope.changed,
+    })
+    t.owner = opt.to
+    return S.save(t)
+  }
   if (action === 'archive') {
     ok(S.cleanTree(t.path), 'DIRTY', t.path, '작업 커밋 후 보관', '편집 중')
     const dependents = S.list()
@@ -213,8 +276,15 @@ function execute(t, cmd, opt) {
   if (['commit', 'review', 'authorize'].includes(action))
     ok(t.state === 'ACTIVE', 'CLOSED', t.id, '편집 중', t.state)
   if (action === 'commit') {
-    const { changed } = child(t.path, 'scope')
-    ok(changed.includes(t.file), 'NO_CHANGE', t.file, '원본 변경', changed)
+    const { changed, unchanged } = child(t.path, 'scope')
+    ok(!unchanged?.length, 'NO_CHANGE', t.id, '지정한 모든 값 변경', unchanged)
+    ok(
+      targets(t).every((x) => changed.includes(x.file)),
+      'NO_CHANGE',
+      targets(t),
+      '원본 변경',
+      changed,
+    )
     git('-C', t.path, 'add', '--', ...changed)
     git('-C', t.path, 'commit', '-qm', t.request, '--', ...changed)
     t.commit = git('-C', t.path, 'rev-parse', 'HEAD')
@@ -242,6 +312,7 @@ function execute(t, cmd, opt) {
     return prepare(t)
   }
   const data = child(t.path, cmd, opt)
+  if (['handoff', 'feedback', 'scope', 'status'].includes(cmd)) return data
   if (cmd === 'build') t.artifact = data.id
   if (cmd === 'verify') t.verification = data.run
   S.save(t)
@@ -263,7 +334,7 @@ function run(cmd, opt) {
       if (!['status', 'resume'].includes(opt.action)) delete t.error
       return execute(t, cmd, opt)
     } catch (e) {
-      if (!S.terminal(t) && !['status', 'resume'].includes(opt.action)) {
+      if (e.code !== 'OWNER' && !S.terminal(t) && !['status', 'resume'].includes(opt.action)) {
         t.error = { code: e.code, message: e.message, location: e.location }
         S.save(t)
       }

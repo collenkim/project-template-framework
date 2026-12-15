@@ -17,7 +17,7 @@ const definitions = {
   upgrade: 'apply rollback',
   'adopt-local': 'tool',
   context: 'doc',
-  task: 'doc field request artifact approval expectation isolated requires reason idle-days',
+  task: 'doc field request artifact approval expectation isolated requires reason idle-days also owner to preview apply',
   scope: '',
   feedback: '',
   handoff: '',
@@ -53,9 +53,11 @@ const groups = [
     [
       [
         'task',
-        'start --isolated --doc 문서ID --field 필드 --request 요청 [--requires 작업ID]',
+        'start --isolated --doc 문서ID --field 필드 --request 요청 [--also 문서ID#필드,...] [--requires 작업ID,...] [--owner 담당자]',
         '별도 Git 작업 트리 생성',
       ],
+      ['task', 'transfer --task 작업ID --to 담당자 --reason 인계사유', '작업 담당자 변경'],
+      ['task', 'sync --task 작업ID --preview | --apply', '현재 게시 커밋을 master에 반영'],
       ['task', 'list [--idle-days 일수]', '작업 목록'],
       [
         'task',
@@ -201,6 +203,8 @@ function parse(args) {
     const choices = {
       start: ['doc', 'field', 'request'],
       list: [],
+      sync: ['task'],
+      transfer: ['task', 'to', 'reason'],
       archive: ['task', 'reason'],
       prepare: ['task'],
       commit: ['task'],
@@ -218,8 +222,10 @@ function parse(args) {
           (k) =>
             choices[action].includes(k) ||
             (action === 'list' && k === 'idle-days') ||
+            (action === 'sync' && ['preview', 'apply'].includes(k)) ||
             (action === 'start' &&
-              (['expectation', 'isolated'].includes(k) || (k === 'requires' && opt.isolated))) ||
+              (['expectation', 'also', 'isolated'].includes(k) ||
+                (['requires', 'owner'].includes(k) && opt.isolated))) ||
             (k === 'task' && !['start', 'list'].includes(action)),
         ),
       'ARGUMENT',
@@ -229,6 +235,8 @@ function parse(args) {
     )
     if (opt['idle-days'] !== undefined)
       ok(/^\d{1,6}$/.test(opt['idle-days']), 'ARGUMENT', cmd, '일수', opt['idle-days'])
+    if (action === 'sync')
+      ok(opt.apply || opt.preview, 'ARGUMENT', 'task sync', '--preview 또는 --apply', '누락')
     opt.action = action
   }
   if (cmd === 'context') ok(opt.doc, 'ARGUMENT', cmd, '--doc 문서ID', '누락')

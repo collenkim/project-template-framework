@@ -1,4 +1,4 @@
-const { fs, git, read, parse, ok, sha, safe } = require('../shared/base.cjs')
+const { fs, cp, git, read, parse, ok, sha, safe } = require('../shared/base.cjs')
 const yaml = require('yaml')
 function value(d, field) {
   for (const key of field.split('.')) {
@@ -13,9 +13,18 @@ function value(d, field) {
   }
   return d
 }
-function change(t, commit) {
+const { targets, masked, values } = require('../harness/targets.cjs')
+function changeOne(t, commit) {
   const file = safe(t.file)
-  const doc = (ref) => parse(git('show', ref + ':' + file), file)
+  const doc = (ref) =>
+    parse(
+      cp.execFileSync('git', ['show', ref + ':' + file], {
+        encoding: 'utf8',
+        stdio: 'pipe',
+        maxBuffer: 32e6,
+      }),
+      file,
+    )
   const old = doc(t.base),
     edited = doc(t.commit)
   let current
@@ -36,9 +45,13 @@ function change(t, commit) {
     before,
     active,
   )
-  return { before, after, duplicate: sha(active) === sha(after) }
+  return { doc: t.doc, file, field: t.field, before, after, duplicate: sha(active) === sha(after) }
 }
-function apply(t, delta) {
+function change(t, commit) {
+  return targets(t).map((item) => changeOne({ ...item, base: t.base, commit: t.commit }, commit))
+}
+function writeValue(delta) {
+  const t = delta
   const file = safe(t.file),
     s = read(file)
   const keys = t.field.split('.')
@@ -60,6 +73,22 @@ function apply(t, delta) {
     doc.setIn(keys, delta.after)
     fs.writeFileSync(file, md ? '---\n' + doc.toString() + '---\n' + md[2] : doc.toString())
   }
+}
+function apply(t, changes) {
+  const docs = [...new Set(changes.map((x) => x.file))]
+  const masks = docs.map((file) => masked(file, changes))
+  for (const delta of changes) if (!delta.duplicate) writeValue(delta)
+  for (const [index, file] of docs.entries())
+    ok(
+      masked(file, changes) === masks[index],
+      'CONFLICT',
+      file,
+      '선택 외 필드 보존',
+      '통합 결과 변경',
+    )
+  const actual = values(changes)
+  for (const [i, d] of changes.entries())
+    ok(actual[i] === sha(d.after), 'CONFLICT', d.file + '#' + d.field, d.after, '통합 결과 불일치')
   if (t.expectation && git('diff', '--name-only', t.base, t.commit, '--', t.expectation)) {
     ok(
       !git('diff', '--name-only', t.base, 'HEAD', '--', t.expectation),
@@ -70,7 +99,7 @@ function apply(t, delta) {
     )
     git('restore', '--source=' + t.commit, '--worktree', '--', t.expectation)
   }
-  const only = [file, ...(t.expectation ? [t.expectation] : [])]
+  const only = [...docs, ...(t.expectation ? [t.expectation] : [])]
   if (git('diff', '--name-only', '--', ...only)) {
     git('add', '--', ...only)
     git('commit', '-qm', '선택한 설계 작업 통합 ' + t.id, '--', ...only)

@@ -1,4 +1,4 @@
-const { fs, git, ok, read, sha, parse, safe } = require('../shared/base.cjs')
+const { fs, git, ok, read, sha, safe } = require('../shared/base.cjs')
 const { inputs } = require('../project/model.cjs')
 const crypto = require('node:crypto')
 function snapshot() {
@@ -19,42 +19,35 @@ function snapshot() {
   }
   return Object.fromEntries(Object.entries(out).sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0)))
 }
-function masked(file, field) {
-  const doc = parse(read(safe(file)), file)
-  const parts = field.split('.')
-  let v = doc
-  for (const key of parts) {
-    ok(v && typeof v === 'object' && Object.hasOwn(v, key), 'FIELD', file, field, '경로 없음')
-    v = v[key]
-  }
-  ok(v === null || typeof v !== 'object', 'FIELD', file, '단일 값', field)
-  const parent = parts.slice(0, -1).reduce((obj, k) => obj[k], doc)
-  parent[parts.at(-1)] = null
-  return sha(doc)
-}
+const { masked, targets, values } = require('./targets.cjs')
 function inspect(t) {
   const after = snapshot(),
     changed = [...new Set([...Object.keys(t.before), ...Object.keys(after)])].filter(
       (k) => t.before[k] !== after[k],
     )
-  const file = t.context.file,
-    violations = changed.filter((f) => f !== file && f !== t.expectation)
-  if (!after[file] || masked(file, t.field) !== t.masked) violations.push(file)
-  if (after[file] === t.before[file] && changed.includes(t.expectation))
+  const masks = t.masks || { [t.context.file]: t.masked }
+  const files = Object.keys(masks)
+  const violations = changed.filter((f) => !Object.hasOwn(masks, f) && f !== t.expectation)
+  for (const file of files)
+    if (!after[file] || masked(file, targets(t)) !== masks[file]) violations.push(file)
+  if (!files.some((f) => changed.includes(f)) && changed.includes(t.expectation))
     violations.push(t.expectation)
   const approvalRequired = !!t.expectation && changed.includes(t.expectation)
   if (approvalRequired) {
     if (!after[t.expectation]) violations.push(t.expectation)
     else JSON.parse(read(t.expectation))
   }
+  const current = t.values && !violations.length ? values(targets(t)) : null
+  const unchanged = current ? targets(t).filter((x, i) => current[i] === t.values[i]) : []
   const digest = sha(after)
   return {
     changed,
+    unchanged,
     violations,
     digest,
     approvalRequired,
     approved: approvalRequired && t.approval?.digest === digest,
-    source: after[file],
+    source: files.length === 1 ? after[files[0]] : sha(files.map((f) => [f, after[f]])),
   }
 }
 function guard(t) {
@@ -100,6 +93,7 @@ function challenge(t, s) {
     base: t.commit,
     doc: t.context.id,
     field: t.field,
+    ...(t.targets?.length > 1 ? { targets: t.targets } : {}),
     expectation: t.expectation,
     previous: t.before[t.expectation],
     run: fail.run,
@@ -128,4 +122,4 @@ function authorize(t, s, path) {
   )
   t.approval = { ...message, reason, signature }
 }
-module.exports = { snapshot, masked, inspect, guard, challenge, authorize }
+module.exports = { snapshot, inspect, guard, challenge, authorize }

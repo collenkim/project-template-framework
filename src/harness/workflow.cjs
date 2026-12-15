@@ -2,7 +2,7 @@ const { fs, git, read, exists, sha, ok, uid, safe, now, p } = require('../shared
 const trust = require('../shared/trust.cjs')
 const { model } = require('../project/model.cjs')
 const { context } = require('./context.cjs')
-const { snapshot, inspect, guard, masked, challenge, authorize } = require('./scope.cjs')
+const { snapshot, inspect, guard, challenge, authorize } = require('./scope.cjs')
 const { record, feedback } = require('./feedback.cjs')
 const { report, candidate } = require('../generation/site.cjs')
 const { baseline } = require('../generation/impact.cjs')
@@ -26,6 +26,7 @@ function save(t) {
     ended: t.ended,
     doc: t.context.id,
     field: t.field,
+    targets: t.targets,
     commit: t.commit,
     run: last?.run,
     status: last?.status,
@@ -41,38 +42,9 @@ function start(opt) {
     '기존 변경 보존',
   )
   const m = model(),
-    details = context(m, opt.doc),
+    selected = require('./targets.cjs').selection(m, opt),
+    details = selected.contexts[0],
     before = snapshot()
-  ok(
-    !['id', 'kind', 'status', 'refs', 'file'].includes(opt.field.split('.')[0]),
-    'FIELD',
-    details.file,
-    '업무 필드',
-    opt.field,
-  )
-  ok(
-    !git(
-      'status',
-      '--porcelain',
-      '--',
-      details.file,
-      'docs.yaml',
-      'docs.lock',
-      'extensions',
-      'tests',
-    ),
-    'PREEXISTING',
-    details.file,
-    '대상과 검사 기준은 커밋 후 시작',
-    '기존 변경 보존',
-  )
-  ok(
-    !/^(?:.*\.)?(__proto__|constructor|prototype)$/.test(opt.field),
-    'FIELD',
-    details.file,
-    '업무 필드',
-    opt.field,
-  )
   const t = {
     id: uid(),
     started: now(),
@@ -80,7 +52,7 @@ function start(opt) {
     request: opt.request,
     context: details,
     field: opt.field,
-    masked: masked(details.file, opt.field),
+    ...selected,
     before,
     events: [],
     state: 'ACTIVE',
@@ -155,7 +127,9 @@ function summary(t) {
     base: t.commit,
     baseline: t.baseline,
     context: t.context,
+    contexts: t.contexts,
     field: t.field,
+    targets: t.targets,
     scope,
     current,
     reason,
@@ -214,7 +188,10 @@ function handle(cmd, opt, t) {
     const s = guard(t),
       last = t.events.findLast((e) => e.cmd === 'verify')
     ok(
-      s.changed.includes(t.context.file) &&
+      !s.unchanged.length &&
+        Object.keys(t.masks || { [t.context.file]: true }).every((file) =>
+          s.changed.includes(file),
+        ) &&
         last?.artifact === opt.artifact &&
         summary(t).current === 'PASS',
       'UNVERIFIED',

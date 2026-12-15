@@ -12,7 +12,9 @@
 
 하네스 옵션은 AGENTS.md, CLAUDE.md, .harness/rules.md와 docs.yaml의 harness 설정을 추가합니다. 두 진입 파일은 같은 규칙을 참조합니다. 기존 프로젝트에서는 init을 반복하지 마세요. 필요하면 별도 빈 프로젝트에 생성해 지침 차이를 검토하고 기존 파일과 직접 병합한 뒤 docs.yaml에 `harness: true`를 추가합니다.
 
-## 2. 한 작업에서 한 필드 수정
+## 2. 첫 번째 필드 수정
+
+여러 문서의 필드를 묶거나 담당자를 바꿀 때는 [독립 작업과 인계](parallel.md)를 참고하세요.
 
 [원본 작성 예시](authoring.md)의 ENT-TASK와 POL-ARCHIVE를 먼저 저장하고 커밋하세요. 문서 프로젝트 루트에서 실행합니다. 첫 작업에서 검토할 대상은 POL-ARCHIVE의 rule.days 값입니다.
 

@@ -14,8 +14,36 @@ project-docs conflicts
 ```
 
 - 각 출력에서 task가 작업 ID이고 path가 편집 위치입니다. A와 B를 각각 실제 ID로 바꿉니다. `.work/trees/A`에서는 일수만, `.work/trees/B`에서는 제목만 바꿉니다. Git의 분리된 작업 트리를 사용합니다. 기본 브랜치 master와 기존 미커밋 파일에는 손대지 않습니다.
-- 첫 기준은 게시된 커밋입니다. 게시 이력이 없으면 HEAD입니다. 원본의 단일 값만 지원합니다. 배열 재정렬, 문서 이동, 확장 변경은 일반 변경 절차를 사용합니다. 독립 기대값 변경에는 [별도 승인](harness.md)이 필요합니다.
+- 첫 기준은 게시된 커밋입니다. 게시 이력이 없으면 HEAD입니다. 기존 필드의 단일 값 여러 개를 함께 지정할 수 있습니다. 배열 재정렬, 문서 이동, 확장 변경은 일반 변경 절차를 사용합니다. 독립 기대값 변경에는 [별도 승인](harness.md)이 필요합니다.
 - 선행 게시가 필요하면 시작 시 `--requires A`를 붙입니다. 선행 작업이 취소되면 의존 작업을 검토하고 다시 시작합니다. 같은 필드 또는 같은 기대값 경로가 겹치면 중단합니다. 공통 소비자는 related에서 확인합니다.
+
+## 한 요청이 여러 문서에 걸친 경우
+
+위의 A와 B를 따로 시작하는 대신 아래처럼 묶을 수 있습니다. G는 terms.확인 필드가 있는 용어 문서입니다. 추가 대상은 쉼표로 구분하고 공백 없이 따옴표로 감쌉니다.
+
+```sh
+project-docs task start --isolated --doc P --field rule.days --also "P#title,G#terms.확인" --request "보관 기준과 용어를 함께 변경" --owner writer
+```
+
+출력의 targets에 있는 세 값을 모두 작업 폴더에서 수정합니다. 등록을 빠뜨린 파일이나 필드가 바뀌면 SCOPE, 지정한 필드 중 하나라도 그대로면 커밋 시 NO_CHANGE가 발생합니다. 문서 ID·종류·상태·참조 구조는 대상에 넣을 수 없습니다. 같은 필드의 중복 등록은 TARGETS로 차단합니다. 변경에 앞서 conflicts에서 fields와 overlaps를 확인합니다. 여러 선행 작업은 `--requires A,B`처럼 등록합니다. 선행 게시가 현재 게시 이력에 포함되어야 합니다.
+
+## 담당자를 정하고 인계하기
+
+--owner는 선택 사항입니다. 지정하면 각 세션이 실제로 맡은 이름을 설정합니다. 예제에서는 첫 세션이 writer이고 인수 세션이 reviewer입니다. 이 이름은 협업 중 잘못된 명령을 줄이는 로컬 표시입니다. 사용자 인증이나 OS 파일 권한을 제공하지 않습니다. 검증 기대값의 별도 승인 절차는 그대로 유지됩니다.
+
+| 환경 | 첫 세션 | 인수 세션 |
+| --- | --- | --- |
+| PowerShell | `$env:PROJECT_DOCS_ACTOR='writer'` | `$env:PROJECT_DOCS_ACTOR='reviewer'` |
+| Linux | `export PROJECT_DOCS_ACTOR=writer` | `export PROJECT_DOCS_ACTOR=reviewer` |
+
+첫 세션에서 A를 실제 작업 ID로 바꾸고 다음 명령을 실행합니다.
+
+```sh
+project-docs scope check --task A
+project-docs task transfer --task A --to reviewer --reason "세 필드 수정 후 독립 검토 요청"
+```
+
+인수 세션에서는 `project-docs task resume --task A`로 경로, 인계 사유, 변경 파일과 현재 검증 상태를 확인합니다. changedSinceTransfer가 true이면 인계 이후 변경을 먼저 검토하세요. 기존 담당자가 계속 커밋하거나 게시하면 OWNER로 중단됩니다. 검토가 끝나면 아래 절차를 이어갑니다.
 
 ## A를 먼저 게시합니다
 
@@ -48,7 +76,18 @@ project-docs dashboard
 
 같은 필드의 기존 값이 달라진 경우 CONFLICT에서 멈춥니다. 이전 작업을 임의로 덮어쓰지 마세요. 작업 중단 후 `task resume --task B`로 확인합니다. `task cancel --task B`는 변경이 남은 폴더를 보존합니다. `task list`의 cleanup을 확인하세요.
 
-게시된 원본을 현재 브랜치에도 반영하려면 깨끗한 작업 트리에서 `project-docs history`의 해당 commit과 변경 내용을 먼저 검토하고 `git merge --ff-only 커밋ID`를 사용합니다. 갈라진 이력은 수동 검토합니다. 자동 푸시는 없습니다.
+## 게시한 작업을 master에 반영합니다
+
+publish는 로컬 문서를 교체합니다. Git 브랜치 반영은 별도 단계입니다. B가 현재 게시된 작업이라면 다음 명령으로 반영할 커밋과 변경 경로를 확인합니다.
+
+```sh
+project-docs task sync --task B --preview
+project-docs task sync --task B --apply
+```
+
+--apply는 게시 경로를 잠그고 실제 게시 파일과 화면을 다시 검사한 뒤 master가 게시 커밋의 조상일 때만 빨리 감기 방식으로 반영합니다. 이미 반영했으면 applied가 false입니다. 미커밋 편집이나 미추적 파일이 있으면 DIRTY, 이전 게시 작업이면 NOT_CURRENT, 이력이 갈라졌으면 DIVERGED로 중단합니다. 이전 작업을 되돌리거나 새 병합 커밋을 만들지 않습니다. 자동 푸시는 없습니다.
+
+1.6.0에서 전환할 때는 기존 작업을 그 버전에서 마무리하고 [버전 갱신](operations.md)을 수행합니다. 잠금 변경을 커밋한 뒤 새 버전으로 일반 후보를 검증·게시하고 독립 작업을 시작하세요. 기존 프로젝트의 AI 지침은 자동으로 바뀌지 않습니다.
 
 ## 무엇이 남나요?
 
