@@ -14,6 +14,7 @@ async function main() {
       'resolve-failure',
       'storage',
       'cleanup',
+      'compact',
       'dashboard',
       'history',
       'decisions',

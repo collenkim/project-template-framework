@@ -99,6 +99,8 @@ node cli.cjs init ../team-docs --kinds glossary,policy --harness
 
 1.9.0부터 독립 작업에 검토자 서명을 요구할 수 있습니다. `task start --isolated --require-approval`로 시작한 작업은 담당자, 게시 기준, 검증한 후보와 실행 기록에 맞는 서명을 확인합니다. [게시 승인 방법](docs/harness.md#게시-전에-검토자-서명-받기)을 참고하세요.
 
+Git 용량은 `project-docs storage`의 `git`에서 따로 확인합니다. 1.10.0부터 `project-docs compact --preview`로 종료 후 기본 30일이 지난 작업의 중복 기록과 `master`에 반영된 Git 참조를 확인합니다. [보호 범위와 적용 순서](docs/parallel.md#종료-작업과-git-참조-정리)를 확인한 뒤 필요할 때만 `--apply`를 사용하세요.
+
 ## 작업 현황과 게시본 확인
 
 프로젝트 루트에서 `project-docs dashboard`를 실행한 뒤 **`review/active/index.html`**을 여세요. 1.8.0부터 작업·문서·담당자로 검색하고 작업을 펼쳐 변경 범위와 다음 명령을 볼 수 있습니다. 상단 메뉴에서 게시 기록, 결정, 미해결 검사와 저장 공간을 확인합니다.

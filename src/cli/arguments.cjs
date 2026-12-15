@@ -26,6 +26,7 @@ Object.assign(definitions, {
   conflicts: '',
   storage: '',
   cleanup: 'preview apply',
+  compact: 'preview apply',
   dashboard: '',
   history: '',
   decisions: 'published',
@@ -79,6 +80,7 @@ const groups = [
       ['decisions', '[--published]', '결정 기록'],
       ['storage', '', '용량과 정책'],
       ['cleanup', '--preview | --apply', '정리 계획 또는 실행'],
+      ['compact', '--preview | --apply', '종료 작업의 중복 기록과 Git 참조 정리'],
       ['migrate', '--preview | --apply | --rollback', '이전 보관 자료 등록 또는 취소'],
     ],
   ],
@@ -254,6 +256,8 @@ function parse(args) {
       ok(opt.apply || opt.preview, 'ARGUMENT', 'task sync', '--preview 또는 --apply', '누락')
     opt.action = action
   }
+  if (cmd === 'compact')
+    ok(opt.apply || opt.preview, 'ARGUMENT', cmd, '--preview 또는 --apply', '누락')
   if (cmd === 'context') ok(opt.doc, 'ARGUMENT', cmd, '--doc 문서ID', '누락')
   for (const pair of [
     ['base', 'baseline'],

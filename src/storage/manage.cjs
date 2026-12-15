@@ -77,6 +77,7 @@ function run(cmd, opt) {
   if (cmd === 'dashboard') return require('./dashboard.cjs').dashboard(c, decisions, published)
   const unlock = require('../publishing/publication.cjs').acquire()
   try {
+    if (cmd === 'compact') return require('./compact.cjs').compact(c, !!opt.apply)
     if (cmd === 'resolve-failure') return require('./lifecycle.cjs').resolve(opt.run, opt.reason)
     return cmd === 'cleanup' ? cleanup(c, !!opt.apply) : migrate(opt)
   } finally {

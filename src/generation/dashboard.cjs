@@ -167,7 +167,7 @@ function render(d) {
  ${list('history', published || empty('게시 기록이 없습니다.'))}
  ${list('decisions', decision || empty('등록된 결정이 없습니다.'))}
  ${list('failures', failure || empty('미해결 검사가 없습니다.'))}
- ${list('storage', storage(s) + `<dl>${detail('이전 게시본', s.policy.previous + '개') + detail('캐시', bytes(s.policy.cacheBytes) + ' · ' + s.policy.days + '일') + detail('미게시 후보', s.policy.candidateDays + '일') + detail('해결한 실패', s.policy.failureDays + '일') + detail('장기 미완료', s.policy.idleDays + '일') + detail('자동 정리', s.policy.auto ? '사용' : '해제')}</dl><p>정리 전 삭제 대상과 보호 이유를 확인하세요.</p>${command('project-docs cleanup --preview')}`)}
+ ${list('storage', storage(s) + `<dl>${detail('이전 게시본', s.policy.previous + '개') + detail('캐시', bytes(s.policy.cacheBytes) + ' · ' + s.policy.days + '일') + detail('미게시 후보', s.policy.candidateDays + '일') + detail('해결한 실패', s.policy.failureDays + '일') + detail('장기 미완료', s.policy.idleDays + '일') + detail('종료 작업', s.policy.closedTaskDays + '일 후 수동 정리') + detail('Git 별도 용량', s.git.status === 'PASS' ? bytes(s.git.bytes) + ' · 작업 참조 ' + s.git.taskRefs + '개 · 게시 참조 ' + s.git.publicationRefs + '개' : s.git.reason) + detail('자동 정리', s.policy.auto ? '사용' : '해제')}</dl><p>정리 전 삭제 대상과 보호 이유를 확인하세요.</p>${command('project-docs cleanup --preview')}<p>종료 작업 요약을 남기고 중복 기록과 master에 반영한 참조를 정리합니다.</p>${command('project-docs compact --preview')}`)}
  <footer>갱신은 프로젝트 폴더에서 <code>project-docs dashboard</code> 실행 후 새로고침<a href="report.json">JSON 기록 ↗</a></footer>
  </main><script>${read(__dirname + '/../../ui/dashboard.js')}</script></body></html>`
 }

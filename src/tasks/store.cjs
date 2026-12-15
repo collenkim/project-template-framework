@@ -48,11 +48,21 @@ function commitOf(r) {
   if (!r) return git('rev-parse', 'HEAD')
   return r.commit || require('../publishing/release.cjs').unpack(r).manifest.commit
 }
+function summary(id) {
+  const value = trust.load(safe('history/tasks/' + id + '/summary.json'), 'summary/' + id)
+  ok(value.task === id && terminal(value), 'SUMMARY', id, '종료 요약', value.task)
+  return value
+}
 function load(id) {
   const f = file(id)
   ok(exists(f), 'NO_TASK', id, '등록된 작업', '없음')
-  const t = trust.load(f, 'work/' + id)
+  let t = trust.load(f, 'work/' + id)
   ok(t.id === id, 'TASK_ID', f, id, t.id)
+  if (t.summaryHash) {
+    const row = summary(id)
+    ok(sha(row) === t.summaryHash, 'SUMMARY', id, '정리 당시 요약', '변경')
+    t = { ...row, id, ready: row.prepared, summaryHash: t.summaryHash }
+  }
   const pub = revision()
   if (pub?.task === id) {
     t.state = 'PUBLISHED'
@@ -90,7 +100,7 @@ function brief(t) {
     field: t.field,
     targets: t.targets,
     owner: t.owner,
-    requiresApproval: !!t.publishKey,
+    requiresApproval: !!t.publishKey || !!t.requiresApproval,
     transfers: t.transfers,
     sync: t.sync,
     path: t.path,
@@ -150,6 +160,8 @@ function removeTree(path, commit) {
   return '정리 완료'
 }
 module.exports = {
+  file,
+  summary,
   valid,
   idle,
   terminal,

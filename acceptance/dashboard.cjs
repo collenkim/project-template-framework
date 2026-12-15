@@ -247,6 +247,10 @@ async function browser() {
       await q('[data-nav=' + key + ']').click()
       await q('[data-page=' + key + ']:visible').waitFor({ timeout: 3000 })
     }
+    const storage = await q('[data-page=storage]').textContent()
+    assert.match(storage, /Git 별도 용량/)
+    assert.match(storage, /작업 참조 2개 · 게시 참조 2개/)
+    assert.match(storage, /project-docs compact --preview/)
     assert.match(await q('[data-page=history]').textContent(), /7 → 14/)
     assert.match(await q('[data-page=decisions]').textContent(), /연장 절차/)
     await q('header a[href*="dist/local"]').click()

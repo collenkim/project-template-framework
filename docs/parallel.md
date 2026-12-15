@@ -172,7 +172,7 @@ docs.yaml의 선택 설정입니다. 초기화 파일이 JSON 형태라면 같�
 ```yaml
 storage:
   cleanup: {enabled: true, after_publish: true}
-  retention: {previous_releases: 1, cache_days: 7, candidate_days: 30, resolved_failure_days: 14, idle_days: 14}
+  retention: {previous_releases: 1, cache_days: 7, candidate_days: 30, resolved_failure_days: 14, idle_days: 14, closed_task_days: 30}
   limits: {cache_mb: 200, warning_mb: 500, total_mb: 1024}
 ```
 
@@ -182,3 +182,23 @@ storage:
 - 자동 정리를 끄면 명시적인 --apply만 정리합니다. 정리 도중 중단되면 --apply로 미완료 이동부터 처리합니다. 정리 경고는 게시 성공과 별도로 확인하세요.
 
 1.4 계열의 서명된 자료는 그대로 둡니다. `migrate --preview`로 이전 목록을 확인하고 `migrate --apply`로 등록합니다. 게시 ID와 잠금이 유지될 때 `migrate --rollback`으로 등록을 취소합니다. 이 과정은 이전 자료를 삭제하거나 변환하지 않습니다. [도구와 잠금 갱신](operations.md)은 별도로 진행합니다. 이전판에서 사용하던 미완료 작업은 해당 버전에서 마무리한 후 전환하세요.
+
+## 종료 작업과 Git 참조 정리
+
+1.10.0부터 프로젝트 루트에서 다음 순서로 실행합니다. 게시 후 자동 정리는 `compact`를 실행하지 않습니다. 1.10.0 이전 버전으로 돌아갈 계획이 있으면 정리를 미루세요. 이전 CLI는 요약 연결을 읽지 못합니다.
+
+```sh
+project-docs storage
+project-docs compact --preview
+# items와 protectedItems를 검토한 뒤 실행
+project-docs compact --apply
+project-docs storage
+project-docs task list
+project-docs decisions --published
+```
+
+- `storage`의 `git.bytes`는 .git 내부 파일 크기의 합입니다. 공간 목표와 별도로 표시합니다. `taskRefs`와 `publicationRefs`는 도구가 관리하는 Git 참조 개수입니다. 연결된 작업 트리처럼 .git이 별도 디렉터리가 아닌 곳에서는 Git 용량을 NOT_RUN으로 표시합니다.
+- `storage.retention.closed_task_days`는 종료 기록 최종 갱신 후 보존 일수입니다. 기본 30일이며 0이면 바로 검토할 수 있습니다. 진행 중인 작업과 그 선행 작업, 수동 보관, 작업 트리에 변경이 남은 경우, 현재·복구용 게시, Git이 추적하는 기록은 보존합니다. 게시 이력 연결을 확인하지 못하면 게시된 작업은 정리하지 않습니다.
+- `items`의 `bytes`는 .work에 중복 저장한 작업 기록에서 줄어드는 바이트 수입니다. 서명을 대조한 뒤 .work에는 작업 ID·상태·갱신일·요약 지문과 서명을 남깁니다. `history/tasks/작업ID/summary.json`은 조회와 후속 작업에 계속 필요합니다. 이 파일과 게시 결정, 실패 기록을 지우지 마세요.
+- 각 항목의 `remove`에는 삭제할 참조만 나옵니다. 기록과 커밋이 일치하고 master에 포함된 작업·게시 참조만 제거합니다. `protectedItems`에는 보존 이유가 나옵니다. 같은 작업이라도 중복 기록은 정리하고 미병합 참조는 보존할 수 있습니다. Git 객체와 브랜치는 그대로 유지되므로 .git 용량이 즉시 줄어들지는 않습니다.
+- 적용 시 대상을 다시 계산합니다. 중단된 게시나 일반 정리를 먼저 복구하세요. 요약 연결은 작업별로 교체하고, 참조는 master와 대상 커밋을 재확인하며 한 번에 처리합니다. `REF_CONFLICT`가 발생하면 완료된 요약 연결은 유지됩니다. 다른 Git 작업이 끝난 뒤 미리보기부터 반복하세요. 서명이나 지문이 다르면 정리를 중단하고 해당 프로젝트의 정상 백업과 대조하세요.

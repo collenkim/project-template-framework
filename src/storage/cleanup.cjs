@@ -17,7 +17,7 @@ function guard(write) {
   return () => db.close()
 }
 function plan(c) {
-  const usage = storage(c),
+  const usage = storage(c, false),
     pressure = usage.excess > 0
   const keep = policy(c),
     pub = S.revision(),

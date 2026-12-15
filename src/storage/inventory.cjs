@@ -22,6 +22,7 @@ function policy(c) {
     days: number(retention.cache_days, 7),
     candidateDays: number(retention.candidate_days, 30),
     failureDays: number(retention.resolved_failure_days, 14),
+    closedTaskDays: number(retention.closed_task_days, 30),
     idleDays: number(retention.idle_days, 14),
     budget: number(limits.total_mb, 1024) * MB,
     cacheBytes: number(limits.cache_mb, 200) * MB,
@@ -35,13 +36,40 @@ function size(path) {
   if (!s.isDirectory()) return s.size
   return fs.readdirSync(path).reduce((sum, n) => sum + size(p.join(path, n)), 0)
 }
-function storage(c) {
+function refs(merged) {
+  const lines = require('../shared/base.cjs').git(
+    '--no-replace-objects',
+    'for-each-ref',
+    '--format=%(refname) %(objectname) %(symref)',
+    ...(merged ? ['--merged=' + merged] : []),
+    'refs/project-docs/tasks/',
+    'refs/project-docs/publications/',
+  )
+  return new Map(
+    lines
+      .split('\n')
+      .filter(Boolean)
+      .map((line) => {
+        const [name, oid, symbolic] = line.split(' ')
+        return [name, symbolic ? null : oid]
+      }),
+  )
+}
+function gitUsage() {
+  if (!exists('.git') || !fs.lstatSync('.git').isDirectory())
+    return { status: 'NOT_RUN', reason: '프로젝트 최상위의 독립 .git 디렉터리 필요' }
+  const names = [...refs().keys()]
+  const taskRefs = names.filter((n) => n.startsWith('refs/project-docs/tasks/')).length
+  return { status: 'PASS', bytes: size('.git'), taskRefs, publicationRefs: names.length - taskRefs }
+}
+function storage(c, includeGit = true) {
   const areas = Object.fromEntries(
     ['dist', 'archive', 'history', 'review', '.work', '.cache'].map((d) => [d, size(d)]),
   )
   const bytes = Object.values(areas).reduce((a, b) => a + b, 0),
     settings = policy(c)
   return {
+    ...(includeGit ? { git: gitUsage() } : {}),
     areas,
     bytes,
     policy: settings,
@@ -122,6 +150,7 @@ function record(data) {
   save('publications', data)
 }
 module.exports = {
+  refs,
   built,
   publication,
   entries,
