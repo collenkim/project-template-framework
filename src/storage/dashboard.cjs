@@ -97,8 +97,10 @@ function describe(t, all, old, recovery, integrity) {
     command = 'task prepare'
   } else if (t.state === 'READY_TO_PUBLISH' && proof.current === 'PASS') {
     stage = 'ready'
-    next = '승인 후 선택 게시할 수 있습니다.'
-    command = 'publish'
+    next = t.publishKey
+      ? '현재 게시 후보에 대한 검토자 서명을 받으세요.'
+      : '승인 후 선택 게시할 수 있습니다.'
+    command = t.publishKey ? 'task publication-review' : 'publish'
   } else if (t.state === 'VERIFIED') {
     stage = 'stale'
     next = '통합 후보를 다시 준비하세요.'

@@ -97,6 +97,8 @@ node cli.cjs init ../team-docs --kinds glossary,policy --harness
 
 1.7.0에서는 한 작업에 여러 문서와 필드를 묶을 수 있습니다. `--also "P#title,G#terms.확인"`으로 추가 범위를 지정하고, 작업을 넘길 때는 `task transfer`로 담당자와 사유를 기록합니다. 게시 후 `task sync --task 작업ID --preview`로 master에 반영할 파일을 확인하세요. [여러 필드 변경과 인계 예제](docs/parallel.md)를 참고하세요.
 
+1.9.0부터 독립 작업에 검토자 서명을 요구할 수 있습니다. `task start --isolated --require-approval`로 시작한 작업은 담당자, 게시 기준, 검증한 후보와 실행 기록에 맞는 서명을 확인합니다. [게시 승인 방법](docs/harness.md#게시-전에-검토자-서명-받기)을 참고하세요.
+
 ## 작업 현황과 게시본 확인
 
 프로젝트 루트에서 `project-docs dashboard`를 실행한 뒤 **`review/active/index.html`**을 여세요. 1.8.0부터 작업·문서·담당자로 검색하고 작업을 펼쳐 변경 범위와 다음 명령을 볼 수 있습니다. 상단 메뉴에서 게시 기록, 결정, 미해결 검사와 저장 공간을 확인합니다.

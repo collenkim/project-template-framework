@@ -170,10 +170,15 @@ function command(cmd, opt) {
               opt.initialHead,
               '변경됨',
             )
-          const confirm = (id) =>
-            source === '.'
-              ? clean(id)
-              : require('../tasks/store.cjs').inside(source, () => clean(id))
+          const confirm = (id) => {
+            const result =
+              source === '.'
+                ? clean(id)
+                : require('../tasks/store.cjs').inside(source, () => clean(id))
+            if (opt.approvedRun)
+              ok(result.v.run === opt.approvedRun, 'STALE', id, opt.approvedRun, result.v.run)
+            return result
+          }
           const id = opt.artifact,
             { m, a, v } = confirm(id)
           Object.assign(rec, { artifact: id, project: m.c.project, verify: v.run })

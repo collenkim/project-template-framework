@@ -9,7 +9,7 @@ const definitions = {
   verify: 'artifact fresh scenario affected base baseline',
   preview: 'artifact',
   status: 'artifact',
-  publish: 'artifact target expected-publication reason',
+  publish: 'artifact target expected-publication reason approval',
   'check-local': '',
   recover: '',
   lock: 'preview rollback',
@@ -17,7 +17,7 @@ const definitions = {
   upgrade: 'apply rollback',
   'adopt-local': 'tool',
   context: 'doc',
-  task: 'doc field request artifact approval expectation isolated requires reason idle-days also owner to preview apply',
+  task: 'doc field request artifact approval expectation require-approval isolated requires reason idle-days also owner to preview apply',
   scope: '',
   feedback: '',
   handoff: '',
@@ -53,7 +53,7 @@ const groups = [
     [
       [
         'task',
-        'start --isolated --doc 문서ID --field 필드 --request 요청 [--also 문서ID#필드,...] [--requires 작업ID,...] [--owner 담당자]',
+        'start --isolated --doc 문서ID --field 필드 --request 요청 [--also 문서ID#필드,...] [--requires 작업ID,...] [--owner 담당자] [--require-approval]',
         '별도 Git 작업 트리 생성',
       ],
       ['task', 'transfer --task 작업ID --to 담당자 --reason 인계사유', '작업 담당자 변경'],
@@ -67,7 +67,12 @@ const groups = [
       ['task', 'archive --task 작업ID --reason 보관사유', '커밋된 작업을 Git 참조로 보관'],
       ['failures', '', '검사 실패 및 해결 기록'],
       ['resolve-failure', '--run 실행ID --reason 해결근거', '해결 후 보존 기간 시작'],
-      ['publish', '--task 작업ID --target local [--reason 변경사유]', '선택한 작업 게시'],
+      ['task', 'publication-review --task 작업ID', '게시 후보 서명 요청 출력'],
+      [
+        'publish',
+        '--task 작업ID --target local [--reason 변경사유 | --approval 승인.json]',
+        '선택한 작업 게시',
+      ],
       ['conflicts', '', '작업 간 충돌과 선행 관계'],
       ['dashboard', '', '작업·충돌·게시 대기·저장 공간 대조 및 관리 화면 갱신'],
       ['history', '', '게시 이력'],
@@ -174,6 +179,7 @@ function parse(args) {
     'apply',
     'harness',
     'isolated',
+    'require-approval',
   ])
   const options = Object.fromEntries(
     definitions[cmd]
@@ -198,6 +204,14 @@ function parse(args) {
     spec[1],
     rest,
   )
+  if (cmd === 'publish' && opt.approval)
+    ok(
+      opt.task && !opt.reason,
+      'ARGUMENT',
+      cmd,
+      '--task 및 서명된 사유만 허용',
+      '작업 누락 또는 별도 사유',
+    )
   if (cmd === 'scope') ok(action === 'check', 'ARGUMENT', cmd, 'check', action)
   if (cmd === 'task') {
     const choices = {
@@ -207,6 +221,7 @@ function parse(args) {
       transfer: ['task', 'to', 'reason'],
       archive: ['task', 'reason'],
       prepare: ['task'],
+      'publication-review': ['task'],
       commit: ['task'],
       status: [],
       cancel: [],
@@ -225,7 +240,7 @@ function parse(args) {
             (action === 'sync' && ['preview', 'apply'].includes(k)) ||
             (action === 'start' &&
               (['expectation', 'also', 'isolated'].includes(k) ||
-                (['requires', 'owner'].includes(k) && opt.isolated))) ||
+                (['requires', 'owner', 'require-approval'].includes(k) && opt.isolated))) ||
             (k === 'task' && !['start', 'list'].includes(action)),
         ),
       'ARGUMENT',

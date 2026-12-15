@@ -5,7 +5,11 @@ const S = require('./store.cjs'),
 function child(dir, cmd, opt = {}) {
   const args = [cmd, ...(opt.action ? [opt.action] : cmd === 'scope' ? ['check'] : [])]
   for (const [k, v] of Object.entries(opt)) {
-    if (['task', 'action', 'isolated', 'requires', 'owner'].includes(k) || v === undefined) continue
+    if (
+      ['task', 'action', 'isolated', 'requires', 'owner', 'require-approval'].includes(k) ||
+      v === undefined
+    )
+      continue
     args.push('--' + k)
     if (v !== true) args.push(v)
   }
@@ -36,6 +40,9 @@ function child(dir, cmd, opt = {}) {
   return data
 }
 function start(opt) {
+  const publishKey = opt['require-approval']
+    ? require('../harness/review.cjs').reviewerKey('--require-approval')
+    : undefined
   S.root()
   const pub = S.revision(),
     base = S.commitOf(pub),
@@ -65,6 +72,8 @@ function start(opt) {
       targets: selected,
       impact: impact(contexts),
       owner: opt.owner,
+      publishKey,
+      project: context.project,
     })
   } catch (e) {
     S.removeTree(path, base)
@@ -181,8 +190,17 @@ function publish(t, opt) {
     a.prior,
   )
   clean(t)
+  const review = require('./publication-review.cjs')
+  if (opt.action === 'publication-review') {
+    const current = child(a.path, 'status', { artifact: a.artifact })
+    ok(current.run === a.verification, 'STALE', t.id, a.verification, current.run)
+    return review.request(t)
+  }
+  const approval = review.authorize(t, opt)
   const rec = require('../publishing/publication.cjs').command('publish', {
     ...opt,
+    reason: approval?.reason || opt.reason,
+    approvedRun: approval ? a.verification : undefined,
     initialHead: a.initialHead,
     change: {
       ...a.delta[0],
@@ -190,6 +208,7 @@ function publish(t, opt) {
       request: t.request,
       owner: t.owner,
       requires: t.requires,
+      approval,
     },
     artifact: a.artifact,
     sourceRoot: a.path,
@@ -268,7 +287,7 @@ function execute(t, cmd, opt) {
     t.state = 'CANCELLED'
     return close(t)
   }
-  if (cmd === 'publish') return publish(t, opt)
+  if (cmd === 'publish' || action === 'publication-review') return publish(t, opt)
   if (action === 'prepare') {
     check(t)
     return prepare(t)

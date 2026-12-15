@@ -5,8 +5,12 @@ const [input, keyFile, reason, output] = process.argv.slice(2)
 if (!input || !keyFile || !reason?.trim() || !output)
   throw Error('사용법 · node sign-review.cjs 요청.json 개인키.pem "검토 사유" 승인.json')
 const message = JSON.parse(readFileSync(input, 'utf8').replace(/^\uFEFF/, ''))
-if (message.purpose !== 'project-docs/expectation/v1' || !message.run || !message.digest)
-  throw Error('기대값 검토 요청이 필요합니다.')
+if (
+  !['project-docs/expectation/v1', 'project-docs/publication/v1'].includes(message.purpose) ||
+  !message.run ||
+  !message.digest
+)
+  throw Error('기대값 또는 게시 검토 요청이 필요합니다.')
 const key = createPrivateKey(readFileSync(keyFile))
 if (key.asymmetricKeyType !== 'ed25519') throw Error('Ed25519 개인키가 필요합니다.')
 const signature = sign(null, Buffer.from(JSON.stringify({ message, reason })), key).toString(

@@ -1,4 +1,4 @@
-const { fs, git, read, exists, sha, ok, uid, safe, now, p } = require('../shared/base.cjs')
+const { fs, git, exists, sha, ok, uid, safe, now } = require('../shared/base.cjs')
 const trust = require('../shared/trust.cjs')
 const { model } = require('../project/model.cjs')
 const { context } = require('./context.cjs')
@@ -68,17 +68,7 @@ function start(opt) {
       '등록된 JSON 검사 입력',
       path,
     )
-    const pub = process.env.PROJECT_DOCS_REVIEW_PUBLIC_KEY
-    ok(pub && p.isAbsolute(pub) && exists(pub), 'REVIEW_KEY', path, '검토자 공개키 경로', '누락')
-    const reviewer = require('node:crypto').createPublicKey(read(pub))
-    ok(
-      reviewer.asymmetricKeyType === 'ed25519',
-      'REVIEW_KEY',
-      path,
-      'Ed25519',
-      reviewer.asymmetricKeyType,
-    )
-    t.publicKey = reviewer.export({ type: 'spki', format: 'pem' })
+    t.publicKey = require('./review.cjs').reviewerKey(path)
     t.expectation = path
   }
   t.baseline = baseline(m).id

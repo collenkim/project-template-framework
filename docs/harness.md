@@ -66,3 +66,50 @@ scope는 문서를 파싱해 허용 필드 외의 값을 비교합니다. 주석
 작업 통제는 task start로 시작한 작업에 적용됩니다. 기존 일반 프로젝트 전체에 별도 승인자를 강제하지 않습니다. 검토자의 독립성은 키 배포와 파일 권한에 의존합니다. 로컬 관리자, 도구 자체 변경, Git 관리 폴더 변경을 차단하는 보안 경계로 사용할 수 없습니다.
 
 harness가 true이면 외부 검사 스크립트의 Node 쓰기를 해당 검사 증거 폴더로 제한하고 하위 프로세스를 허용하지 않습니다. 입력과 설치본 읽기를 허용하며 브라우저 검사에는 AgentBrowserRuntime 접근이 필요합니다. 검사 프로세스에는 지정된 실행 환경 변수만 전달합니다. 확장의 index.cjs는 주 프로세스에서 실행되고 네트워크는 OS에서 통제해야 합니다. 신뢰한 확장과 검사만 사용하며 업무 데이터와 명령 출력에 비밀을 넣지 마세요.
+
+## 게시 전에 검토자 서명 받기
+
+1.9.0부터 독립 작업을 만들 때 `--require-approval`을 지정할 수 있습니다. 지정한 작업은 검토자가 서명한 로컬 게시 요청이 있어야 게시됩니다. 기존 작업과 일반 게시에는 자동으로 적용되지 않습니다. 기대값 변경의 `task review`와 게시 후보의 `task publication-review`는 각각 서명을 받습니다.
+
+**시작 전에** 검토자는 Ed25519 개인키를 별도 환경에 보관하고 PEM 공개키만 전달합니다. 작업자는 신뢰할 공개키를 확인한 후 환경 변수에 절대 경로를 지정합니다.
+
+```powershell
+$env:PROJECT_DOCS_REVIEW_PUBLIC_KEY = (Resolve-Path ../reviewer.pub).Path
+$env:PROJECT_DOCS_ACTOR = 'writer'
+```
+
+```sh
+export PROJECT_DOCS_REVIEW_PUBLIC_KEY="$(realpath ../reviewer.pub)"
+export PROJECT_DOCS_ACTOR=writer
+```
+
+프로젝트 루트에서 작업을 시작합니다. 다음 예제는 정책 P의 rule.days가 있는 프로젝트용입니다.
+
+```sh
+project-docs task start --isolated --owner writer --require-approval --doc P --field rule.days --request "보관 기간 변경"
+```
+
+출력의 task를 아래 작업ID에 넣습니다. 지정한 경로를 편집하고 [독립 작업 절차](parallel.md)에 따라 커밋, 전체 검사, `task finish`까지 마칩니다. 관리 화면에서 게시 대기 작업을 펼치면 서명 요청 명령을 볼 수 있습니다.
+
+```sh
+project-docs task publication-review --task 작업ID > ../publication.json
+```
+
+Windows PowerShell 5.1에서는 위의 리디렉션 대신 `project-docs.cmd task publication-review --task 작업ID | Set-Content -Encoding utf8 ../publication.json`을 사용하세요.
+
+**검토자 환경에서** 프로젝트, 작업 ID와 담당자, 필드 전후 값, 기준 게시 ID, 커밋, 후보, 검증 실행을 원본과 대조합니다. 검토자가 승인할 때만 아래 명령을 실행합니다. 오프라인 묶음에서는 `tools/`를 생략하세요. 기존 승인 파일은 덮어쓰지 않습니다.
+
+```sh
+node tools/sign-review.cjs publication.json reviewer.pem "변경 필드와 전체 검사 확인" approval.json
+```
+
+**작업자 환경에서** 받은 승인 파일을 사용합니다. 승인 사유는 게시 기록에 남습니다.
+
+```sh
+project-docs publish --task 작업ID --target local --approval ../approval.json
+project-docs check-local
+```
+
+- 승인 파일이 없으면 `PUBLICATION_APPROVAL_REQUIRED`, 다른 요청의 서명이거나 사유가 바뀌면 `REVIEW_SIGNATURE`로 차단합니다.
+- 다른 작업이 먼저 게시되면 `task prepare --task 작업ID`로 통합 후보를 다시 준비하세요. 인계나 재검증으로 승인 대상이 달라졌다면 최신 요청에 새 서명을 받으세요.
+- 공개키는 시작할 때 고정됩니다. 프로젝트 전체에 대한 강제 접근 제어가 필요한 경우 게시 경로와 검토자 키의 OS 접근 권한을 별도로 관리하세요.

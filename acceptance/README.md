@@ -57,3 +57,17 @@ node acceptance/dashboard.cjs --cli ./cli.cjs --out .cache/dashboard
 - Windows는 기본 AgentBrowserRuntime 상태 파일을 읽습니다. Linux에서는 `AGENT_BROWSER_STATE`에 설치된 런타임의 상태 파일 경로를 지정합니다. 1440·1100·1024·1280px에서 넘침을 확인하고 필터 조합, 상세, 메뉴, 실제 게시 경로의 두 문서를 검사합니다.
 - `trial-*/run.json`에 명령과 종료 코드, 단계별 작업 상태와 브라우저 결과가 남습니다. 화면은 `dashboard.png`와 `library-docs/review/active/index.html`에서 확인합니다.
 - 선택 인자 `--sessions`에는 사전 승인된 가상 응답 기록 JSON만 넣습니다. 최상위의 status가 PASS이고 overlap이 true여야 합니다. sessions 배열은 claude와 codex 순으로 name, start·end(밀리초), code(0), status(PASS), patch를 포함합니다. 시간 구간의 중첩과 스크립트의 fixtures에 명시한 필드 및 전후 값 일치를 확인합니다. 실행기에서 AI를 새로 호출하거나 호출 출처를 인증하지 않습니다. 이 옵션이 없으면 AI 단계는 NOT_RUN입니다.
+
+## AI 직접 편집과 게시 승인 검증
+
+프레임워크 루트에서 아래 첫 명령으로 외부 호출 없이 절차를 재현합니다. 두 번째 명령은 실제 Claude Code와 Codex를 호출합니다. 두 CLI가 설치되고 로그인된 환경에서 가상 자료 전송과 사용량 발생을 승인한 경우에만 실행하세요. 일반 테스트, 빌드, 게시에서는 자동으로 호출하지 않습니다.
+
+```sh
+node acceptance/direct-edit.cjs --out ../project-docs-local/v1.9.0
+node acceptance/direct-edit.cjs --out ../project-docs-local/v1.9.0 --live
+```
+
+- 매번 새로운 `edit-*/museum-docs`에서 작업합니다. `--cli`를 지정하면 설치된 패키지의 cli.cjs를 사용합니다. 작업 지침과 가상 원본을 입력으로 주고 각 세션은 별도 Git 작업 트리에서 파일 하나를 직접 수정합니다. Claude Code는 Read와 Edit만 사용하고 Codex는 작업 공간 쓰기 샌드박스의 자동 승인 검토 옵션을 사용합니다.
+- 가상 작성자의 제목 누락을 검출한 뒤 Claude Code에 인계하고, Codex에는 용어 수정을 맡깁니다. 제출된 문구 대신 실제 파일 전후 값, Git 변경 목록, 커밋 보존, 실행 시간 중첩을 확인합니다. 종료 코드가 0이어도 직접 편집 근거가 없으면 통과하지 않습니다.
+- 범위 위반과 동일 필드 충돌은 별도 시험 작업에서 주입합니다. 검증, 시험용 서명, 게시와 Git 반영은 실행기가 담당합니다. 시험 키는 프로세스 메모리에서 생성합니다. 실제 검토자와 작업자의 계정 분리를 시험하지 않습니다.
+- `edit-*/run.json`에서 실행 방식과 작업별 변경 지문, 명령, 기대 오류, 실제 종료 코드, 게시 ID를 확인합니다. `--live`가 없는 모의 편집 결과는 실제 AI 검증에 사용할 수 없습니다.

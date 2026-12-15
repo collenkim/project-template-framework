@@ -1,6 +1,6 @@
 const { fs, git, ok, read, sha, safe } = require('../shared/base.cjs')
 const { inputs } = require('../project/model.cjs')
-const crypto = require('node:crypto')
+const { verifyReview } = require('./review.cjs')
 function snapshot() {
   const out = inputs()
   for (const file of git('ls-files', '-z', '--cached', '--others', '--exclude-standard')
@@ -103,23 +103,7 @@ function challenge(t, s) {
 }
 function authorize(t, s, path) {
   const message = challenge(t, s)
-  const { signature, reason } = JSON.parse(read(path))
-  ok(
-    t.publicKey &&
-      typeof reason === 'string' &&
-      reason.trim() &&
-      typeof signature === 'string' &&
-      crypto.verify(
-        null,
-        Buffer.from(JSON.stringify({ message, reason })),
-        t.publicKey,
-        Buffer.from(signature, 'base64'),
-      ),
-    'REVIEW_SIGNATURE',
-    t.id,
-    '별도 검토자 서명',
-    '불일치',
-  )
+  const { signature, reason } = verifyReview(t.publicKey, message, path)
   t.approval = { ...message, reason, signature }
 }
 module.exports = { snapshot, inspect, guard, challenge, authorize }

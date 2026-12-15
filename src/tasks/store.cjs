@@ -90,6 +90,7 @@ function brief(t) {
     field: t.field,
     targets: t.targets,
     owner: t.owner,
+    requiresApproval: !!t.publishKey,
     transfers: t.transfers,
     sync: t.sync,
     path: t.path,
