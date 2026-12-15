@@ -41,6 +41,7 @@ const copy = [
   'docs/usage.md',
   'docs/authoring.md',
   'docs/operations.md',
+  'docs/parallel.md',
   'docs/development.md',
 ]
 const names = [file, 'files.json']

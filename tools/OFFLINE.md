@@ -51,3 +51,5 @@ project-docs validate에서 count가 1인지 확인합니다. project-docs build
 [작업 순서](docs/usage.md) · [원본 작성](docs/authoring.md) · [게시와 복구](docs/operations.md) · [Linux 설치](LINUX.md)
 
 [AI 작업 지침과 승인 절차](docs/harness.md) · 새 프로젝트 생성 명령 끝에 --harness를 추가하면 공통 지침을 함께 설치합니다.
+
+여러 작업을 병행하거나 게시 후 용량을 관리할 때는 [작업 분리와 보관](docs/parallel.md)을 참고하세요.

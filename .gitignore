@@ -21,3 +21,4 @@ Thumbs.db
 .vscode/
 *.tgz
 artifacts/
+/.work/

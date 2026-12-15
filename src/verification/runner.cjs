@@ -68,7 +68,9 @@ async function execute(m, a, run, id, site, key) {
     input = dir + '/input.json'
   const started = now(),
     command = ['worker.cjs', input, ...spec.args]
-  write(input, { dir, site, id, spec, manifest: a })
+  const manifestFile =
+    key === 'handoff' ? 'manifest.json' : p.join(p.dirname(site), 'manifest.json')
+  write(input, { dir, site, id, spec, manifestFile, manifestHash: sha(a) })
   fs.mkdirSync(dir + '/tmp', { recursive: true })
   const tmp = p.resolve(dir + '/tmp')
   const limits = []
@@ -94,6 +96,7 @@ async function execute(m, a, run, id, site, key) {
       p.resolve(__dirname, '../..'),
       p.resolve(dir),
       p.resolve(site),
+      p.resolve(manifestFile),
       ...Object.keys(m.paths).map((f) => p.resolve(f)),
     ]
     if (spec.handoff || spec.environment === 'AgentBrowserRuntime') {
@@ -292,6 +295,7 @@ async function verify(m, opt) {
     obj,
     '../../dist/candidates/' + artifact + '/site/index.html',
   )
+  require('../storage/inventory.cjs').evidence(obj)
   if (!partial) {
     const ref = 'history/verified/' + artifact + '.json'
     const receipt = trust.signed('verified/' + artifact, { run, hash: sha(obj) })

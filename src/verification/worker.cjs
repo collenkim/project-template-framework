@@ -3,6 +3,16 @@ const { inspect, render } = require('../generation/site.cjs')
 const { model } = require('../project/model.cjs')
 const [file, ...args] = process.argv.slice(2),
   ctx = json(file)
+if (ctx.manifestFile) {
+  ctx.manifest = json(ctx.manifestFile)
+  ok(
+    sha(ctx.manifest) === ctx.manifestHash,
+    'MANIFEST',
+    ctx.manifestFile,
+    ctx.manifestHash,
+    sha(ctx.manifest),
+  )
+}
 const assertions = []
 async function run() {
   const { site, id, dir, spec, manifest } = ctx

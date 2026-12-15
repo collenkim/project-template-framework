@@ -18,7 +18,7 @@ function keyPath() {
 }
 let cached
 function keys(create) {
-  if (cached) return cached
+  if (cached?.cwd === process.cwd()) return cached
   const file = keyPath()
   if (create && !exists(file) && !process.env.PROJECT_DOCS_PUBLIC_KEY) {
     fs.mkdirSync(p.dirname(file), { recursive: true })
@@ -35,7 +35,7 @@ function keys(create) {
   }
   const publicKey = crypto.createPublicKey(read(process.env.PROJECT_DOCS_PUBLIC_KEY || file))
   const fingerprint = sha(publicKey.export({ format: 'der', type: 'spki' }))
-  return (cached = { file, publicKey, fingerprint })
+  return (cached = { file, publicKey, fingerprint, cwd: process.cwd() })
 }
 function payload(purpose, data) {
   return Buffer.from(JSON.stringify(['project-docs/v1', purpose, data]))

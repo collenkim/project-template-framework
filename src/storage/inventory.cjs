@@ -1,0 +1,98 @@
+const { fs, p, safe, ok, exists, sha, hashes, now } = require('../shared/base.cjs')
+const trust = require('../shared/trust.cjs')
+const MB = 1024 * 1024
+function policy(c) {
+  const { cleanup = {}, retention = {}, limits = {} } = c.storage || {}
+  for (const k of ['enabled', 'after_publish'])
+    ok(
+      cleanup[k] === undefined || typeof cleanup[k] === 'boolean',
+      'RETENTION',
+      'storage.cleanup.' + k,
+      'true 또는 false',
+      cleanup[k],
+    )
+  const number = (n, d, min = 0) => {
+    n ??= d
+    ok(Number.isSafeInteger(n) && n >= min, 'RETENTION', 'docs.yaml#storage', '정수 ≥ ' + min, n)
+    return n
+  }
+  return {
+    auto: (cleanup.enabled ?? true) === true && (cleanup.after_publish ?? true) === true,
+    previous: number(retention.previous_releases, 1, 1),
+    days: number(retention.cache_days, 7),
+    cacheBytes: number(limits.cache_mb, 200) * MB,
+    warnBytes: number(limits.warning_mb, 500) * MB,
+  }
+}
+function size(path) {
+  if (!exists(path)) return 0
+  const s = fs.lstatSync(path)
+  if (s.isSymbolicLink()) return 0
+  if (!s.isDirectory()) return s.size
+  return fs.readdirSync(path).reduce((sum, n) => sum + size(p.join(path, n)), 0)
+}
+function storage(c) {
+  const areas = Object.fromEntries(
+    ['dist', 'archive', 'history', 'review', '.work', '.cache'].map((d) => [d, size(d)]),
+  )
+  const bytes = Object.values(areas).reduce((a, b) => a + b, 0),
+    settings = policy(c)
+  return {
+    areas,
+    bytes,
+    policy: settings,
+    warning: bytes >= settings.warnBytes ? '보관 용량 확인 필요' : '없음',
+  }
+}
+function entries(dir, regex) {
+  return exists(safe(dir))
+    ? fs
+        .readdirSync(dir)
+        .filter((f) => regex.test(f))
+        .map((f) => safe(dir + '/' + f))
+    : []
+}
+function ledger(name) {
+  return entries('history/' + name, /^\d+-[a-f0-9]{8}\.json$/)
+    .map((f) => trust.load(f, name + '/' + p.basename(f, '.json')))
+    .sort((a, b) => b.run.localeCompare(a.run))
+}
+function save(name, record) {
+  trust.save(safe('history/' + name + '/' + record.run + '.json'), name + '/' + record.run, record)
+}
+function digest(path) {
+  return fs.statSync(safe(path)).isDirectory() ? sha(hashes(path)) : sha(fs.readFileSync(path))
+}
+function evidence(v) {
+  save('runs', {
+    run: v.run,
+    at: now(),
+    artifact: v.artifact,
+    status: v.status,
+    partial: v.partial,
+    origins: [
+      ...new Set(
+        Object.values(v.rows)
+          .map((r) => r.origin)
+          .filter(Boolean),
+      ),
+    ],
+    digest: digest('history/' + v.run),
+  })
+}
+function record(next, prior, v) {
+  const dir = 'archive/releases/' + next.run
+  save('publications', {
+    ...next,
+    previousHash: prior?.hash,
+    releaseDigest: digest(dir),
+    conditions: v.conditions,
+    checks: Object.fromEntries(
+      Object.entries(v.rows).map(([k, r]) => [
+        k,
+        { status: r.status, mode: r.mode, origin: r.origin, seal: r.seal },
+      ]),
+    ),
+  })
+}
+module.exports = { entries, size, storage, policy, ledger, save, digest, evidence, record }

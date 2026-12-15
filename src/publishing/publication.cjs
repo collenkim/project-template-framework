@@ -124,6 +124,13 @@ function command(cmd, opt) {
     if (cmd === 'publish') ok(opt.target === 'local', 'TARGET', '--target', 'local', opt.target)
     const prior = cmd === 'adopt-local' ? null : revision()
     release = acquire()
+    ok(
+      !exists(safe('dist/cleanup.json')),
+      'RECOVERY_REQUIRED',
+      'dist/cleanup.json',
+      'cleanup --apply',
+      '중단된 정리',
+    )
     if (cmd === 'recover') {
       rec.recovery = exists(safe(journal))
         ? recover(run)
@@ -145,17 +152,43 @@ function command(cmd, opt) {
           rec.artifact = prior.artifact
           rec.handoff = handoff(prior, run)
         } else {
+          const source = opt.sourceRoot || '.'
+          if (prior?.task && !opt.task)
+            ok(
+              git('merge-base', prior.commit, 'HEAD') === prior.commit,
+              'CONFLICT',
+              prior.commit,
+              '게시 커밋 포함',
+              '선택 작업 유실 위험',
+            )
+          if (opt.task && !prior)
+            ok(
+              opt.initialHead === git('rev-parse', 'HEAD'),
+              'RACE',
+              'HEAD',
+              opt.initialHead,
+              '변경됨',
+            )
+          const confirm = (id) =>
+            source === '.'
+              ? clean(id)
+              : require('../tasks/store.cjs').inside(source, () => clean(id))
           const id = opt.artifact,
-            { m, a, v } = clean(id)
+            { m, a, v } = confirm(id)
           Object.assign(rec, { artifact: id, project: m.c.project, verify: v.run })
           ok(!!prior === exists(safe(target)), 'PREVIOUS', target, '이전 기록과 일치', prior)
           if (prior) inspect(target, unpack(prior).manifest)
-          const next = freeze(run, a),
+          const next = freeze(run, a, undefined, source, {
+              task: opt.task,
+              verify: v.run,
+              previous: prior?.run,
+              at: now(),
+            }),
             stage = safe('dist/stage-' + run),
             old = safe('archive/' + run)
-          fs.cpSync('dist/candidates/' + id + '/site', stage, { recursive: true })
+          fs.cpSync(source + '/dist/candidates/' + id + '/site', stage, { recursive: true })
           inspect(stage, a)
-          clean(id)
+          confirm(id)
           compare(prior, opt['expected-publication'])
           const tx = { prior, next }
           advance(tx, 'PREPARED')
@@ -165,13 +198,20 @@ function command(cmd, opt) {
           fs.renameSync(stage, target)
           advance(tx, 'EXPOSED')
           rec.handoff = handoff(next, run)
-          clean(id)
+          confirm(id)
           compare(prior, opt['expected-publication'])
           advance(tx, 'CHECKED')
           trust.save(state, 'publication', next)
           rec.publication = next
           fs.unlinkSync(journal)
           own = false
+          try {
+            const retention = require('../storage/manage.cjs')
+            retention.record(next, prior, v)
+            rec.cleanup = retention.afterPublish(m.c)
+          } catch (e) {
+            rec.cleanup = { status: 'NOT_RUN', reason: e.message }
+          }
         }
       }
     }
@@ -188,8 +228,11 @@ function command(cmd, opt) {
   } finally {
     if (release) release()
     rec.ended = now()
-    report('history/' + run, '게시와 실제 경로 확인', rec)
+    // 성공한 상태 재확인은 최신 기록 하나만 유지한다.
+    const dir =
+      cmd === 'check-local' && rec.status === 'PASS' ? 'history/local-latest' : 'history/' + run
+    report(dir, '게시와 실제 경로 확인', rec)
   }
   return rec
 }
-module.exports = { command }
+module.exports = { command, acquire }

@@ -87,6 +87,12 @@ node cli.cjs init ../team-docs --kinds glossary,policy --harness
 
 이미 만든 프로젝트에는 init을 다시 실행하지 마세요. 첫 문서를 커밋한 뒤 [작업 시작·검토·완료](docs/harness.md) 절차로 변경 범위와 검사 결과를 관리할 수 있습니다. CLI는 AI를 직접 호출하지 않습니다.
 
+## 두 작업을 병행하고 게시 후 정리하기
+
+1.5.0에서는 `task start --isolated`로 작업별 편집 폴더를 만듭니다. **반환된 path 안에서만 편집**하고 명령은 원래 프로젝트에서 실행하세요. `task list`로 미완료 작업을 찾고, `dashboard`로 현황을 저장합니다. 최종 게시는 별도 명령입니다. 게시가 성공해도 현재 브랜치와 편집 중인 파일은 그대로 유지됩니다.
+
+게시 후 기본적으로 현재판과 직전판을 보존합니다. `project-docs storage`로 용량을, `project-docs cleanup --preview`로 정리 대상과 보호 이유를 확인합니다. [두 작업을 순서대로 게시하는 방법과 보관 기준](docs/parallel.md)을 참고하세요.
+
 ## 다음 작업
 
 - [최초 커밋부터 실제 게시까지](docs/usage.md)에서 Windows 또는 Linux 명령을 선택하세요.

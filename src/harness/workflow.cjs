@@ -17,7 +17,19 @@ function load() {
 }
 function save(t) {
   const signed = trust.signed(key, t)
-  trust.atomic(safe('history/tasks/' + t.id + '/' + uid() + '.json'), signed)
+  // 상태 전체를 이벤트마다 누적하지 않는다. 현재 상태 원본은 Git 관리 폴더에 둔다.
+  const last = t.events.at(-1)
+  trust.save(safe('history/tasks/' + t.id + '/latest.json'), 'task/summary/' + t.id, {
+    id: t.id,
+    state: t.state,
+    started: t.started,
+    ended: t.ended,
+    doc: t.context.id,
+    field: t.field,
+    commit: t.commit,
+    run: last?.run,
+    status: last?.status,
+  })
   trust.atomic(pointer(), signed)
 }
 function start(opt) {

@@ -6,3 +6,4 @@
 4. scope check 후 validate, impact, build, verify를 순서대로 수행합니다. 부분 검사는 게시 근거로 사용하지 않습니다. 실패하면 feedback으로 사유를 확인하고 원본만 바로잡습니다. 동일 실패가 반복되면 중단합니다.
 5. 기대값 변경은 담당자가 별도로 검토합니다. AI가 직접 서명하거나 테스트를 완화하지 않습니다. 승인되지 않은 커밋·게시·푸시 및 외부 호출은 하지 않습니다.
 6. 승인된 커밋 후 build와 verify --fresh를 다시 실행하고 task finish로 마칩니다. handoff로 증거와 미실행 항목을 전달합니다.
+7. 병행 시 task start --isolated로 받은 path 안에서만 편집하고 원래 프로젝트에서 --task 작업ID를 붙여 명령을 실행합니다. 다른 작업의 폴더를 수정하거나 정리하지 않습니다. RACE는 task prepare로 재검증하고 CONFLICT는 담당자에게 전달합니다.

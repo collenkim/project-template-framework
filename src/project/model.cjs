@@ -37,6 +37,7 @@ function model() {
     '설치본과 일치하는 명시적 잠금',
     l.tool.hash,
   )
+  require('../storage/inventory.cjs').policy(c)
   const schemas = { ...require('../../schema.json').kinds },
     plugins = [],
     docs = {},

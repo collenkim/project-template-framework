@@ -256,6 +256,9 @@ function report(dir, title, obj, back) {
       ? (obj.작업
           ? '<nav><a href="tasks/' + esc(obj.작업) + '/index.html">작업 인계</a></nav>'
           : '') +
+        (exists('review/active/index.html')
+          ? '<nav><a href="active/index.html">병행 작업과 보관</a></nav>'
+          : '') +
         '<nav><a href="impact/index.html">변경 영향</a><a href="../history/">검증·인계 기록</a></nav>'
       : ''
   write(dir + '/report.json', obj)

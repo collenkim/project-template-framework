@@ -17,12 +17,60 @@ const definitions = {
   upgrade: 'apply rollback',
   'adopt-local': 'tool',
   context: 'doc',
-  task: 'doc field request artifact approval expectation',
+  task: 'doc field request artifact approval expectation isolated requires',
   scope: '',
   feedback: '',
   handoff: '',
 }
+Object.assign(definitions, {
+  conflicts: '',
+  storage: '',
+  cleanup: 'preview apply',
+  dashboard: '',
+  history: '',
+  decisions: '',
+  migrate: 'preview apply rollback',
+})
+for (const name of [
+  'task',
+  'scope',
+  'build',
+  'baseline',
+  'impact',
+  'verify',
+  'validate',
+  'status',
+  'feedback',
+  'handoff',
+  'publish',
+])
+  definitions[name] += ' task'
 const groups = [
+  [
+    '독립 작업과 보관',
+    [
+      [
+        'task',
+        'start --isolated --doc 문서ID --field 필드 --request 요청 [--requires 작업ID]',
+        '별도 Git 작업 트리 생성',
+      ],
+      ['task', 'list', '작업 목록'],
+      [
+        'task',
+        'commit | prepare | status | resume | cancel --task 작업ID',
+        '작업별 처리 (build·verify·scope 등에도 --task 사용)',
+      ],
+      ['publish', '--task 작업ID --target local', '선택한 작업 게시'],
+      ['conflicts', '', '작업 간 충돌과 선행 관계'],
+      ['dashboard', '', '작업·게시 현황 HTML 생성'],
+      ['history', '', '게시 이력'],
+      ['decisions', '', '결정 기록'],
+      ['storage', '', '용량과 정책'],
+      ['cleanup', '--preview | --apply', '정리 계획 또는 실행'],
+      ['migrate', '--preview | --apply | --rollback', '이전 보관 자료 등록 또는 취소'],
+    ],
+  ],
+
   [
     '처음 시작',
     [
@@ -110,7 +158,15 @@ function parse(args) {
     return { cmd: 'help' }
   const spec = groups.flatMap((g) => g[1]).find((s) => s[0] === cmd)
   ok(spec, 'COMMAND', '명령', 'project-docs help', cmd)
-  const flags = new Set(['fresh', 'affected', 'preview', 'rollback', 'apply', 'harness'])
+  const flags = new Set([
+    'fresh',
+    'affected',
+    'preview',
+    'rollback',
+    'apply',
+    'harness',
+    'isolated',
+  ])
   const options = Object.fromEntries(
     definitions[cmd]
       .split(' ')
@@ -138,6 +194,9 @@ function parse(args) {
   if (cmd === 'task') {
     const choices = {
       start: ['doc', 'field', 'request'],
+      list: [],
+      prepare: ['task'],
+      commit: ['task'],
       status: [],
       cancel: [],
       resume: [],
@@ -149,7 +208,11 @@ function parse(args) {
       Object.hasOwn(choices, action) &&
         choices[action].every((k) => opt[k]?.trim()) &&
         Object.keys(opt).every(
-          (k) => choices[action].includes(k) || (action === 'start' && k === 'expectation'),
+          (k) =>
+            choices[action].includes(k) ||
+            (action === 'start' &&
+              (['expectation', 'isolated'].includes(k) || (k === 'requires' && opt.isolated))) ||
+            (k === 'task' && !['start', 'list'].includes(action)),
         ),
       'ARGUMENT',
       cmd,
@@ -162,12 +225,14 @@ function parse(args) {
   for (const pair of [
     ['base', 'baseline'],
     ['preview', 'rollback'],
+    ['preview', 'apply'],
+    ...(cmd === 'publish' ? [['task', 'artifact']] : []),
     ['apply', 'rollback'],
     ['reason', 'rollback'],
   ]) {
     ok(!pair.every((key) => Object.hasOwn(opt, key)), 'ARGUMENT', cmd, '둘 중 하나', pair)
   }
-  if (['verify', 'preview', 'status', 'publish'].includes(cmd))
+  if (['verify', 'preview', 'status', 'publish'].includes(cmd) && !(cmd === 'publish' && opt.task))
     ok(opt.artifact, 'ARTIFACT', cmd, '--artifact 후보ID', '없음')
   if (cmd === 'impact' || opt.affected)
     ok(opt.base || opt.baseline, 'BASE', cmd, '--base 또는 --baseline', '없음')

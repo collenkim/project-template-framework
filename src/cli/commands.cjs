@@ -31,7 +31,14 @@ module.exports = async (cmd, opt) => {
     return { status: 'PASS', count: m.sorted.length, checks: m.sequence.filter(m.active) }
   if (cmd === 'baseline') return baseline(m)
   if (cmd === 'impact') return impact(m, opt)
-  if (cmd === 'verify') return verify(m, opt)
+  if (cmd === 'verify') {
+    const unlock = require('../storage/cleanup.cjs').guard(false)
+    try {
+      return await verify(m, opt)
+    } finally {
+      unlock()
+    }
+  }
   if (cmd === 'build') {
     const out = build(m)
     if (!exists('review/impact/index.html'))

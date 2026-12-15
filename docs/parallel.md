@@ -1,0 +1,86 @@
+# 두 작업을 각각 검증하고 게시하기
+
+Node.js 24와 Git을 설치한 Windows PowerShell 또는 Linux에서 사용합니다. 명령의 `project-docs`는 설치한 CLI 경로로 바꿔도 됩니다. 예제는 커밋된 정책 문서 P에 숫자 필드 rule.days와 제목 title이 있다고 가정합니다. Git 사용자 이름과 이메일을 먼저 설정하세요.
+
+## 어디에서 무엇을 편집하나요?
+
+프로젝트 루트에서 두 번 시작합니다. 기존 단일 작업 명령은 그대로 쓸 수 있습니다. 별도 작업을 만들려면 매번 `--isolated`를 지정하세요.
+
+```sh
+project-docs task start --isolated --doc P --field rule.days --request "보관 일수 변경"
+project-docs task start --isolated --doc P --field title --request "보관 정책 제목 변경"
+project-docs task list
+project-docs conflicts
+```
+
+- 각 출력에서 task가 작업 ID이고 path가 편집 위치입니다. A와 B를 각각 실제 ID로 바꿉니다. `.work/trees/A`에서는 일수만, `.work/trees/B`에서는 제목만 바꿉니다. Git의 분리된 작업 트리를 사용합니다. 기본 브랜치 master와 기존 미커밋 파일에는 손대지 않습니다.
+- 첫 기준은 게시된 커밋입니다. 게시 이력이 없으면 HEAD입니다. 원본의 단일 값만 지원합니다. 배열 재정렬, 문서 이동, 확장 변경은 일반 변경 절차를 사용합니다. 독립 기대값 변경에는 [별도 승인](harness.md)이 필요합니다.
+- 선행 게시가 필요하면 시작 시 `--requires A`를 붙입니다. 선행 작업이 취소되면 의존 작업을 검토하고 다시 시작합니다. 같은 필드 또는 같은 기대값 경로가 겹치면 중단합니다. 공통 소비자는 related에서 확인합니다.
+
+## A를 먼저 게시합니다
+
+아래 명령은 **원래 루트**에서 실행합니다. 커밋과 게시 권한은 담당자에게 확인하세요. 각 단계에서 오류가 나면 중단하고 `project-docs feedback --task A`로 근거를 확인합니다.
+
+```sh
+project-docs scope check --task A
+project-docs validate --task A
+project-docs impact --task A --base HEAD
+project-docs task commit --task A
+project-docs build --task A
+project-docs verify --task A --artifact 후보ID --fresh
+project-docs task finish --task A --artifact 후보ID
+project-docs publish --task A --target local
+project-docs check-local
+```
+
+build가 출력한 id를 후보ID에 넣습니다. finish가 READY_TO_PUBLISH를 반환해도 아직 게시 전입니다. publish는 저장한 후보와 검증 증거를 대조하고 실제 경로 검사까지 통과해야 성공합니다. 실패하면 `dist/transaction.json` 여부를 확인하고 필요하면 `project-docs recover`를 실행합니다.
+
+## B를 이어서 게시합니다
+
+B도 같은 순서로 finish까지 진행합니다. 이미 A가 게시됐다면 finish가 A의 게시 커밋에 B의 필드만 반영한 별도 작업 트리에서 영향 분석·생성·전체 검증을 다시 수행합니다. B의 finish 뒤 A가 먼저 게시됐다면 RACE가 발생합니다. 이때 다음처럼 다시 준비합니다.
+
+```sh
+project-docs task status --task B
+project-docs task prepare --task B
+project-docs publish --task B --target local
+project-docs dashboard
+```
+
+같은 필드의 기존 값이 달라진 경우 CONFLICT에서 멈춥니다. 이전 작업을 임의로 덮어쓰지 마세요. 작업 중단 후 `task resume --task B`로 확인합니다. `task cancel --task B`는 변경이 남은 폴더를 보존합니다. `task list`의 cleanup을 확인하세요.
+
+게시된 원본을 현재 브랜치에도 반영하려면 깨끗한 작업 트리에서 `project-docs history`의 해당 commit과 변경 내용을 먼저 검토하고 `git merge --ff-only 커밋ID`를 사용합니다. 갈라진 이력은 수동 검토합니다. 자동 푸시는 없습니다.
+
+## 무엇이 남나요?
+
+| 위치 | 내용 |
+| --- | --- |
+| dist/local | 실제로 게시된 문서. 후보는 dist/candidates에 별도 보관 |
+| .work/tasks 및 .work/trees | 서명한 작업 상태와 진행 중 원본. 통합 검증은 .work/integration 사용 |
+| history/tasks 및 history/publications | 날짜, 요청, 변경 필드, 커밋, 게시 ID, 조건별 결과와 증거 지문. 게시한 독립 작업의 깨끗한 작업 트리와 내부 상세 실행 파일은 정리 |
+| history/local-latest | 최근 성공한 실제 경로 확인. 실패는 실행 ID별로 보존 |
+| archive/releases 및 archive/runtimes | 재검사용 입력과 내용 지문별 공통 실행 환경 |
+| decisions | Git으로 관리하는 결정 근거. decisions 명령의 날짜는 명시된 date 또는 해당 파일의 마지막 커밋 시각 |
+| review/active/index.html | dashboard를 실행한 시점의 현황. 실시간 판정은 status와 check-local 사용 |
+
+## 용량과 정리
+
+```sh
+project-docs storage
+project-docs history
+project-docs decisions
+project-docs cleanup --preview
+project-docs cleanup --apply
+```
+
+docs.yaml의 선택 설정입니다. 초기화 파일이 JSON 형태라면 같은 구조의 속성으로 추가하세요.
+
+```yaml
+storage:
+  cleanup: {enabled: true, after_publish: true}
+  retention: {previous_releases: 1, cache_days: 7}
+  limits: {cache_mb: 200, warning_mb: 500}
+```
+
+기본적으로 게시 성공 후 현재판과 직전 한 판, 미완료 작업, 재사용한 원 실행, 실패한 검사, 서명을 확인할 수 없는 기존 자료를 보호합니다. 이전판은 최소 하나입니다. 캐시 제한은 포인터 파일 합계에 적용하고 전체 용량은 경고 기준입니다. 미게시 후보와 실패 자료, 과거 버전의 실행 환경은 계속 남을 수 있습니다. 전체 용량을 강제로 제한하지 않습니다. 자동 정리를 끄면 명시적인 --apply만 정리합니다. 정리 도중 중단되면 --apply로 미완료 이동부터 처리합니다. 정리 경고는 게시 성공과 별도로 확인하세요.
+
+1.4 계열의 서명된 자료는 그대로 둡니다. `migrate --preview`로 이전 목록을 확인하고 `migrate --apply`로 등록합니다. 게시 ID와 잠금이 유지될 때 `migrate --rollback`으로 등록을 취소합니다. 이 과정은 이전 자료를 삭제하거나 변환하지 않습니다. [도구와 잠금 갱신](operations.md)은 별도로 진행합니다. 이전판에서 사용하던 미완료 작업은 해당 버전에서 마무리한 후 전환하세요.

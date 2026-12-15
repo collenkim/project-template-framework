@@ -12,7 +12,7 @@
 npm ci
 npm test
 npm run bundle
-npm run test:acceptance -- --orders ../orders-docs --observations ../observations-docs --output ../project-docs-local/v1.4.0
+npm run test:acceptance -- --orders ../orders-docs --observations ../observations-docs --output ../project-docs-local/v1.5.0
 ~~~
 
 예제 경로를 생략하면 위와 같은 형제 폴더를 찾습니다. --output을 생략하면 OS 임시 폴더를 사용합니다. 설치할 묶음은 artifacts/latest.json이 가리키는 최신 로컬 생성본입니다. 따로 받은 묶음은 --bundle 경로를 지정합니다. 예제 디렉터리 대신 신뢰할 수 있는 git archive의 .tar 경로를 넘길 수도 있습니다.
