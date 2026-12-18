@@ -16,22 +16,30 @@ if (ctx.manifestFile) {
 const assertions = []
 async function run() {
   const { site, id, dir, spec, manifest } = ctx
+  const conditions = require('../project/conditions.cjs').index(manifest.config)
   function confirm(condition, test, expected, actual) {
-    const c = manifest.config.tasks
-      .flatMap((t) =>
-        t.steps.flatMap((s) => s.conditions.map((x) => ({ ...x, task: t.id, step: s.id }))),
-      )
-      .find((x) => x.id === condition)
+    const c =
+      Object.values(conditions).find((x) => x.location === condition) ??
+      (Object.hasOwn(conditions, condition) ? conditions[condition] : undefined)
     ok(
       c &&
         c.check === id &&
-        c.cases?.includes(test) &&
-        !assertions.some((x) => x.test === test && x.condition === condition),
+        c.applicability !== 'excluded' &&
+        c.cases.includes(test) &&
+        !assertions.some((x) => x.test === test && x.location === c.location),
       'ASSERTION_ID',
       id,
-      '등록된 고유 사례',
+      '고유 조건 ID 또는 업무/단계/조건 경로와 등록된 사례',
       [condition, test],
     )
+    if (c.expected)
+      ok(
+        require('node:util').isDeepStrictEqual(c.expected[test], expected),
+        'EXPECTED_VALUE',
+        c.location + '/' + test,
+        c.expected[test],
+        expected,
+      )
     ok(
       expected !== undefined && actual !== undefined,
       'ASSERTION_VALUE',
@@ -44,7 +52,8 @@ async function run() {
       artifact: sha(manifest).slice(0, 24),
       task: c.task,
       step: c.step,
-      condition,
+      condition: c.id,
+      location: c.location,
       test,
       expected,
       actual,
@@ -113,7 +122,9 @@ async function run() {
       browser: browserInfo,
       views: verifyViews(spec, manifest, events),
       assertions,
-      conditions: [...new Set(assertions.map((a) => a.condition))],
+      conditions: [
+        ...new Set(assertions.map((a) => (conditions[a.condition] ? a.condition : a.location))),
+      ],
     })
 }
 run().catch((e) => {

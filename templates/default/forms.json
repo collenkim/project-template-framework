@@ -12,7 +12,9 @@
     "operations": {}
   },
   "flow": {
-    "nodes": {}
+    "nodes": {},
+    "start": "",
+    "transitions": {}
   },
   "view": {
     "layout": "detail",
@@ -67,5 +69,30 @@
       "결과": "",
       "인계 경로": ""
     }
+  },
+  "requirement": {
+    "sections": { "대상": "", "범위": "", "완료 조건": "" }
+  },
+  "permission": {
+    "resources": {},
+    "permissions": {},
+    "roles": {},
+    "users": {}
+  },
+  "code": { "values": {} },
+  "error": { "errors": {} },
+  "integration": {
+    "sections": { "제공자": "", "소비자": "", "계약": "", "장애 처리": "" }
+  },
+  "data-policy": {
+    "sections": { "대상": "", "저장": "", "보존": "", "보호": "" }
+  },
+  "component": {
+    "sections": { "용도": "", "입력": "", "동작": "", "상태": "" }
+  },
+  "infrastructure": {
+    "components": {},
+    "connections": [],
+    "sections": { "목적": "", "범위": "", "환경": "" }
   }
 }

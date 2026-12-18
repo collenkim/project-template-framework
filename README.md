@@ -7,12 +7,25 @@ Git으로 관리하는 설계 문서를 HTML로 만들고, 변경 영향을 확�
 | 하고 싶은 일 | 시작할 곳 |
 | --- | --- |
 | 처음 내려받아 HTML 한 장 만들기 | [빠른 시작](#빠른-시작) |
+| 팀별 양식, 분기 검사, 역할과 권한, 인프라 작성 예제 | [새 프로젝트에 복사되는 안내서](templates/default/kit/start.md) |
 | AI와 함께 원본 수정·검토·인계 | [하네스 사용법](docs/harness.md) |
 | 기존 프로젝트 편집·검증·게시 | [작업 순서와 CLI 사용법](docs/usage.md) |
 | 문서 유형 선택·참조 연결·확장 등록 | [원본 작성법](docs/authoring.md) |
 | 잠금 변경·오류 해결·게시 복구 | [운영 가이드](docs/operations.md) |
 | Linux 설치·검증 | [Linux 가이드](tools/LINUX.md) |
 | 프레임워크 개발·오프라인 배포본 만들기 | [개발 가이드](docs/development.md) |
+
+## 공동 작성용 프로젝트 만들기
+
+Node.js 24 이상과 의존성 설치를 마치면 다음 명령으로 시작할 수 있습니다.
+
+```sh
+node cli.cjs init ../team-docs --profile integrated
+```
+
+1.11.0부터 `basic`, `api`, `frontend`, `infrastructure`, `integrated` 중 하나를 선택할 수 있습니다. 22개 유형 중 필요한 원본만 작성합니다. 생성된 README에는 실제로 실행할 수 있는 문서·검사 예제가 있습니다. 프로필은 담당자와 목적, 필수 문단, 호출 권한과 예시, 시나리오별 검증 기준을 검사합니다. 특정 유형만 선택하는 `--kinds` 사용법은 아래에 있습니다.
+
+검증 기준 변경에 독립 검토자 서명이 필요하면 초기화 시 [검토자 공개키를 설정하고 `--signed-cases`](docs/operations.md#검증-기준에-검토자-서명-적용하기)를 추가합니다.
 
 ## 빠른 시작
 

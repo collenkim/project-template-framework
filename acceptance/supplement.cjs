@@ -37,6 +37,7 @@ async function review(){
  const d=clone(A,'assertion-probe')
  const key='tests/boundary.cjs'
  const tmp=edit(d,key,s=>s.replace('const at=start+seconds*1000','if(seconds===601)continue;const at=start+seconds*1000').replace("status:'PASS',observed","status:'PASS',conditions:['C-allow','C-deny'],observed"))
+ const revert=h.approveFixture(d)
  const suspect=build(d)
  const res=cp.spawnSync(process.execPath,[cli(),'verify','--artifact',suspect,'--scenario','boundary','--fresh'],{cwd:d,encoding:'utf8'})
  const o=JSON.parse(res.stdout)
@@ -44,6 +45,6 @@ async function review(){
  section(13,'단언을 건너뛰고 조건 ID만 반환한 경우')
  check('단언 생략 차단',res.status===1&&o.unmet.some(x=>x.id==='C-deny'))
  put(local+'/review/condition-fixed.json',{cwd:h.rel(d),command:'project-docs verify --artifact '+suspect+' --scenario boundary --fresh',expected:'거절 단언이 없으므로 NOT_RUN 또는 FAIL',exit:res.status,observed:o.status,conditions:detail.conditions,rows:detail.rows.boundary,report:h.rel(d+'/history/'+o.run+'/report.json'),published:false})
- tmp()
+ revert();tmp()
 }
 review().catch(e=>{console.error(e);process.exitCode=1})

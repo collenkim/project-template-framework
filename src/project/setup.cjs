@@ -24,21 +24,18 @@ function config() {
   )
   return c
 }
-function requirements(c) {
-  return (c.tasks || [])
-    .flatMap((t) =>
-      t.steps.flatMap((s) =>
-        s.conditions.map((x) => ({
-          task: t.id,
-          step: s.id,
-          condition: x.id,
-          cases: [...(x.cases || [])].sort(),
-        })),
-      ),
-    )
-    .sort((a, b) => a.condition.localeCompare(b.condition))
+const { requirements } = require('./conditions.cjs')
+function request(project, reviewer, previous, requirements) {
+  const data = {
+    purpose: 'project-docs/cases/v1',
+    project,
+    reviewer: reviewer ? sha(reviewer) : null,
+    previous,
+    requirements,
+  }
+  return { ...data, digest: sha(data) }
 }
-function lock(c, approve = false) {
+function lock(c, approve = false, upgrading = false) {
   const prior = json('docs.lock'),
     seen = new Set()
   ok(
@@ -50,14 +47,54 @@ function lock(c, approve = false) {
     '양식 지문',
     prior.template,
   )
+  ok(
+    !prior.profile || prior.profile === c.profile,
+    'PROFILE',
+    'docs.yaml',
+    prior.profile,
+    c.profile,
+  )
   const required = requirements(c)
   if (!approve) {
     const before =
       prior.requirements ?? requirements(parse(git('show', 'HEAD:docs.yaml'), 'docs.yaml'))
-    ok(sha(before) === sha(required), 'CASE_APPROVAL', 'docs.yaml', before, required)
+    // Old locks recorded case IDs only. Migrate a clean, committed baseline exactly once.
+    const legacy = upgrading && before.length && before.every((x) => !Object.hasOwn(x, 'check'))
+    const legacyFields = required
+      .map(({ task, step, condition, cases }) => ({ task, step, condition, cases }))
+      .sort((a, b) => a.condition.localeCompare(b.condition))
+    if (legacy || (upgrading && !prior.requirements))
+      ok(
+        !git('status', '--porcelain', '--', 'docs.yaml', 'extensions', 'tests'),
+        'CONFLICT',
+        'upgrade',
+        '기존 검증 기준을 커밋한 상태',
+        '미커밋 변경',
+      )
+    ok(
+      sha(before) === sha(legacy ? legacyFields : required),
+      'CASE_APPROVAL',
+      'docs.yaml',
+      'approve-cases --preview로 변경 검토 후 승인',
+      '검증 기준 변경',
+    )
+    if (prior.caseReviewer && (before.length || prior.approval)) {
+      const a = prior.approval
+      const message = request(c.project, prior.caseReviewer, a?.previous, before)
+      ok(
+        a?.approved === sha(before),
+        'REVIEW_SIGNATURE',
+        'docs.lock',
+        '승인된 검증 기준',
+        '지문 불일치',
+      )
+      require('../harness/review.cjs').verifySignature(prior.caseReviewer, message, a || {})
+    }
   }
   return {
     template: prior.template,
+    ...(c.profile ? { profile: c.profile } : {}),
+    ...(prior.caseReviewer ? { caseReviewer: prior.caseReviewer } : {}),
     tool: tool(),
     requirements: required,
     ...(prior.approval ? { approval: prior.approval } : {}),
@@ -112,21 +149,36 @@ function update(cmd, opt) {
     atomic(index, stack.slice(0, -1))
     return { restored: entry.before.tool.version, id: head.id }
   }
-  const next = lock(config(), cmd === 'approve-cases' || cmd === 'lock')
+  const c = config()
+  const next = lock(c, cmd === 'approve-cases' || cmd === 'lock', cmd === 'upgrade')
   if (cmd === 'lock') next.requirements = prior.requirements || []
   if (cmd === 'approve-cases') {
-    ok(
-      typeof opt.reason === 'string' && opt.reason.trim(),
-      'REASON',
-      '--reason',
-      '사례 변경 근거',
-      opt.reason,
+    const message = request(
+      c.project,
+      prior.caseReviewer,
+      sha(prior.requirements || []),
+      next.requirements,
     )
-    next.approval = {
-      reason: opt.reason,
-      previous: sha(prior.requirements || []),
-      approved: sha(next.requirements),
+    if (opt.preview) return message
+    let approval
+    if (prior.caseReviewer) {
+      ok(opt.approval, 'REVIEW_REQUIRED', 'approve-cases', '검토자가 서명한 승인 파일', '누락')
+      approval = require('../harness/review.cjs').verifyReview(
+        prior.caseReviewer,
+        message,
+        opt.approval,
+      )
+    } else {
+      ok(
+        !opt.approval && typeof opt.reason === 'string' && opt.reason.trim(),
+        'REASON',
+        '--reason',
+        '사례 변경 근거',
+        opt.reason,
+      )
+      approval = { reason: opt.reason }
     }
+    next.approval = { ...approval, previous: message.previous, approved: sha(next.requirements) }
     ok(
       sha(next.extensions) === sha(prior.extensions),
       'CONFLICT',

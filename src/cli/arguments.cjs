@@ -1,7 +1,7 @@
 const { parseArgs } = require('node:util')
 const { ok } = require('../shared/base.cjs')
 const definitions = {
-  init: 'kinds template harness',
+  init: 'kinds template harness profile signed-cases',
   validate: '',
   build: '',
   baseline: '',
@@ -13,7 +13,7 @@ const definitions = {
   'check-local': '',
   recover: '',
   lock: 'preview rollback',
-  'approve-cases': 'reason rollback',
+  'approve-cases': 'reason rollback preview approval',
   upgrade: 'apply rollback',
   'adopt-local': 'tool',
   context: 'doc',
@@ -90,7 +90,7 @@ const groups = [
     [
       [
         'init',
-        '새폴더 [--kinds glossary,policy] [--template 양식경로] [--harness]',
+        '새폴더 [--profile basic|api|frontend|infrastructure|integrated | --kinds 유형목록] [--template 양식경로] [--harness] [--signed-cases]',
         '빈 Git 프로젝트 만들기',
       ],
       ['validate', '', '원본과 참조 확인'],
@@ -146,7 +146,11 @@ const groups = [
     '유지 관리',
     [
       ['lock', '[--preview | --rollback]', '확장 지문 갱신'],
-      ['approve-cases', '--reason 근거 | --rollback', '필수 사례 변경 승인 또는 취소'],
+      [
+        'approve-cases',
+        '--preview | --reason 근거 | --approval 서명파일 | --rollback',
+        '검증 기준 변경 검토·승인 또는 취소',
+      ],
       ['upgrade', '[--apply | --rollback]', '도구 변경 비교, 적용 또는 취소'],
       ['adopt-local', '--tool 이전설치경로', '서명이 없는 이전 게시본 가져오기'],
     ],
@@ -182,6 +186,7 @@ function parse(args) {
     'harness',
     'isolated',
     'require-approval',
+    'signed-cases',
   ])
   const options = Object.fromEntries(
     definitions[cmd]
@@ -260,6 +265,11 @@ function parse(args) {
     ok(opt.apply || opt.preview, 'ARGUMENT', cmd, '--preview 또는 --apply', '누락')
   if (cmd === 'context') ok(opt.doc, 'ARGUMENT', cmd, '--doc 문서ID', '누락')
   for (const pair of [
+    ['profile', 'kinds'],
+    ['preview', 'reason'],
+    ['approval', 'reason'],
+    ['approval', 'rollback'],
+    ['approval', 'preview'],
     ['base', 'baseline'],
     ['preview', 'rollback'],
     ['preview', 'apply'],

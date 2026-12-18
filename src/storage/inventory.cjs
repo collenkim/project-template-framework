@@ -138,6 +138,8 @@ function publication(next, prior, v) {
     previousHash: prior?.hash,
     releaseDigest: digest(dir),
     conditions: v.conditions,
+    provenance: v.provenance,
+    traceability: v.traceability,
     checks: Object.fromEntries(
       Object.entries(v.rows).map(([k, r]) => [
         k,

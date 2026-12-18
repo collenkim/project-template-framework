@@ -1,0 +1,550 @@
+const { test } = require('node:test')
+const assert = require('node:assert/strict')
+const fs = require('node:fs')
+const os = require('node:os')
+const path = require('node:path')
+const crypto = require('node:crypto')
+const { spawnSync } = require('node:child_process')
+const root = path.resolve(__dirname, '..')
+const cli = path.join(root, 'cli.cjs')
+
+function fixture(t, profile, signed = false) {
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'common-docs-'))
+  t.after(() => fs.rmSync(dir, { recursive: true, force: true }))
+  const cwd = path.join(dir, 'design-docs')
+  const env = {
+    ...process.env,
+    GIT_AUTHOR_NAME: 'Test',
+    GIT_COMMITTER_NAME: 'Test',
+    GIT_AUTHOR_EMAIL: 'writer@example.invalid',
+    GIT_COMMITTER_EMAIL: 'writer@example.invalid',
+  }
+  const keys = crypto.generateKeyPairSync('ed25519')
+  env.PROJECT_DOCS_REVIEW_PUBLIC_KEY = path.join(dir, 'review.pem')
+  fs.writeFileSync(
+    env.PROJECT_DOCS_REVIEW_PUBLIC_KEY,
+    keys.publicKey.export({ type: 'spki', format: 'pem' }),
+  )
+  function call(exit, ...args) {
+    const r = spawnSync(process.execPath, [cli, ...args], {
+      cwd: args[0] === 'init' ? dir : cwd,
+      windowsHide: true,
+      env,
+      encoding: 'utf8',
+    })
+    assert.equal(r.status, exit, args.join(' ') + ' ' + (r.stderr || r.stdout).slice(0, 900))
+    return JSON.parse(r.stdout || r.stderr)
+  }
+  const ok = (...args) => call(0, ...args),
+    bad = (...args) => call(1, ...args)
+  const file = (name) => path.join(cwd, name)
+  const read = (name) => JSON.parse(fs.readFileSync(file(name), 'utf8'))
+  const write = (name, value) => {
+    fs.mkdirSync(path.dirname(file(name)), { recursive: true })
+    fs.writeFileSync(file(name), typeof value === 'string' ? value : JSON.stringify(value))
+  }
+  const doc = (kind, id, data) =>
+    write('src/' + kind + '/' + id + '.json', {
+      id,
+      kind,
+      title: id,
+      domain: 'design',
+      owner: 'writer',
+      purpose: '팀 설계 기준',
+      status: 'approved',
+      refs: [],
+      ...data,
+    })
+  const commit = () => {
+    for (const args of [
+      ['add', '.'],
+      ['commit', '-qm', '설계'],
+    ]) {
+      const r = spawnSync('git', args, { cwd, env, windowsHide: true })
+      assert.equal(r.status, 0, String(r.stderr))
+    }
+  }
+  const publish = () => {
+    commit()
+    const a = ok('build')
+    const v = ok('verify', '--artifact', a.id, '--fresh')
+    assert.equal(v.status, 'PASS')
+    ok('publish', '--artifact', a.id, '--target', 'local')
+    assert.equal(ok('check-local').status, 'PASS')
+    return read('history/' + v.run + '/report.json')
+  }
+  function sign() {
+    const request = ok('approve-cases', '--preview')
+    const pem = path.join(dir, 'private.pem'),
+      input = path.join(dir, 'request.json')
+    const out = path.join(dir, crypto.randomUUID() + '.json')
+    fs.writeFileSync(pem, keys.privateKey.export({ type: 'pkcs8', format: 'pem' }))
+    fs.writeFileSync(input, JSON.stringify(request))
+    const r = spawnSync(
+      process.execPath,
+      [path.join(root, 'tools/sign-review.cjs'), input, pem, '사례 검토', out],
+      { cwd, env, windowsHide: true },
+    )
+    assert.equal(r.status, 0, String(r.stderr))
+    return out
+  }
+  ok('init', 'design-docs', '--profile', profile, ...(signed ? ['--signed-cases'] : []))
+  return { ok, bad, read, write, doc, publish, sign, commit, file }
+}
+
+test('초기화된 안내서의 모든 예제를 그대로 작성하고 검증·게시한다', (t) => {
+  const { file, read, write, ok, publish } = fixture(t, 'integrated')
+  const guide = fs.readFileSync(file('README.md'), 'utf8').replaceAll('\r\n', '\n')
+  const blocks = [
+    ...guide.matchAll(/\*\*([\w./-]+)\*\*\n+(?:[^\n]+\n+)?```(?:yaml|json|js)\n([\s\S]+?)\n```/g),
+  ]
+  assert.equal(blocks.length, 10)
+  for (const [, path, source] of blocks) {
+    if (path === 'docs.yaml') write(path, { ...read(path), ...require('yaml').parse(source) })
+    else write(path, source)
+  }
+  ok('lock', '--preview')
+  ok('lock')
+  assert.equal(ok('approve-cases', '--preview').requirements.length, 1)
+  ok('approve-cases', '--reason', '기한 경계 두 사례 검토')
+  assert.equal(ok('validate').warnings.length, 0)
+  const report = publish()
+  assert.deepEqual(
+    report.conditions.limit.assertions.map((x) => x.actual),
+    [true, false],
+  )
+  assert.deepEqual(read('dist/local/Access.json').generated.grants.users.sample, ['edit', 'view'])
+  assert.equal(read('dist/local/System.json').connections[0].port, 443)
+})
+
+test('인프라 독립 게시, 초안 경고, 잘못된 통신 경로와 포트 일괄 진단', (t) => {
+  const { doc, ok, bad, publish, read } = fixture(t, 'infrastructure')
+  const infra = {
+    components: { app: { purpose: '요청 처리' } },
+    connections: [],
+    sections: { 목적: '자료 조회', 범위: '내부', 환경: '시험' },
+  }
+  doc('infrastructure', 'Stack', infra)
+  doc('environment', 'Env', { status: 'draft', sections: { 변수명: '', '필수 여부': 'TBD' } })
+  assert.equal(ok('validate').warnings.length, 2)
+  assert.equal(publish().provenance.scope, 'full')
+  assert.deepEqual(
+    read('dist/local/search.json').map((d) => d.id),
+    ['Stack'],
+  )
+  doc('infrastructure', 'Stack', {
+    ...infra,
+    connections: [{ from: 'app', to: 'db', protocol: 'tcp', port: 65536 }],
+  })
+  assert.deepEqual(
+    bad('validate').issues.map((x) => x.code),
+    ['CONNECTION', 'PORT'],
+  )
+  doc('infrastructure', 'Stack', {
+    ...infra,
+    components: { ...infra.components, db: { purpose: '저장' } },
+    connections: [{ from: 'app', to: 'db', protocol: 'tcp', port: 9000 }],
+  })
+  ok('validate')
+})
+
+test('문서 내용, 자료형, 경로, 실행 흐름과 공통 양식 검사', (t) => {
+  const { doc, bad, read } = fixture(t, 'integrated')
+  for (const kind of read('docs.yaml').kinds) {
+    const f = read('src/' + kind + '/blank.form')
+    assert.equal(f.kind, kind)
+    assert.deepEqual(Object.keys(f.sections || {}), require('../schema.json').sections[kind] || [])
+  }
+  for (const [i, k] of ['service', 'ia', 'handoff', 'scenario'].entries())
+    doc(k, 'Doc' + i, { sections: { 내용: '  ' } })
+  doc('policy', 'P', { rule: { days: 'seven' } })
+  doc('flow', 'F', { nodes: { one: '시작' } })
+  const op = {
+    method: 'POST',
+    path: '/items/{id}',
+    pathParams: ['id'],
+    public: true,
+    request: {},
+    responses: { 200: { name: 'string' } },
+    examples: { 200: { name: 2 } },
+  }
+  doc('api-docs', 'A', {
+    operations: { one: op, two: { ...op, path: '/items/{item}', pathParams: ['other'] } },
+  })
+  const issues = bad('validate').issues
+  for (const code of [
+    'SECTION_EMPTY',
+    'RULE_NUMBER',
+    'FLOW',
+    'EXAMPLE_TYPE',
+    'DUPLICATE_ROUTE',
+    'PATH_PARAMS',
+  ])
+    assert.ok(
+      issues.some((x) => x.code === code),
+      code,
+    )
+  assert.equal(issues.filter((x) => x.code === 'SECTION_EMPTY').length, 4)
+  bad('build')
+})
+
+test('범용 권한 상속과 사용자 배정, 서비스별 데이터 출처와 변경 영향', (t) => {
+  const { doc, ok, bad, publish, read } = fixture(t, 'api')
+  const access = {
+    resources: { books: ['read', 'write'] },
+    permissions: {
+      view: { resource: 'books', action: 'read' },
+      edit: { resource: 'books', action: 'write' },
+    },
+    roles: {
+      reader: { permissions: ['view'] },
+      editor: { permissions: ['edit'], inherits: ['reader'] },
+    },
+    users: { sam: ['editor'], guest: [] },
+  }
+  doc('permission', 'Access', access)
+  doc('service', 'Library', { sections: { 책임: '도서 등록', '소유 데이터': '도서' } })
+  doc('entity', 'Book', {
+    service: 'Library',
+    fields: {
+      name: { type: 'string', required: true },
+      version: { type: 'integer', required: true, default: 1 },
+    },
+  })
+  const op = {
+    provider: 'Library',
+    method: 'POST',
+    path: '/books',
+    permission: 'Access#permissions.edit',
+    request: { name: 'string' },
+    requestExample: { name: '봄' },
+    bindings: {
+      name: { source: 'input', field: 'Book#fields.name' },
+      version: { source: 'default', field: 'Book#fields.version' },
+    },
+    responses: { 201: { version: 'integer' } },
+    examples: { 201: { version: 1 } },
+  }
+  const save = (x) => doc('api-docs', 'Books', { operations: { create: x } })
+  save(op)
+  publish()
+  assert.deepEqual(read('dist/local/Access.json').generated.grants.users, {
+    sam: ['edit', 'view'],
+    guest: [],
+  })
+  assert.ok(ok('context', '--doc', 'Book').direct.includes('Books'))
+  save({ ...op, request: { name: 'integer' }, requestExample: { name: 3 } })
+  assert.equal(bad('validate').code, 'BINDING_TYPE')
+  save({
+    ...op,
+    request: { name: 'string', version: 'integer' },
+    requestExample: { name: '봄', version: 5 },
+  })
+  assert.equal(bad('validate').code, 'SOURCE')
+  save(op)
+  doc('permission', 'Access', { ...access, users: { sam: ['unknown'] } })
+  assert.equal(bad('validate').code, 'USER_ROLE')
+  access.roles.reader.inherits = ['editor']
+  doc('permission', 'Access', access)
+  assert.equal(bad('validate').code, 'ROLE_CYCLE')
+})
+
+function setup(f) {
+  const { doc, write, read, ok } = f
+  const c = read('docs.yaml')
+  c.extensions = ['./extensions/sample']
+  const tasks = ['Pick', 'Return'].map((id) => ({
+    id,
+    scenario: 'Scenario' + id,
+    flow: 'Flow',
+    branches: { 'open->yes': ['result/allow'], 'open->no': ['result/deny'] },
+    steps: [
+      {
+        id: 'S',
+        conditions: [
+          {
+            id: 'result',
+            level: 'model',
+            refs: ['Policy#rule.days'],
+            cases: ['allow', 'deny'],
+            expected: { allow: true, deny: false },
+            check: 'limits',
+          },
+        ],
+      },
+    ],
+  }))
+  for (const t of tasks)
+    doc('scenario', t.scenario, { sections: { 업무: t.id, 단계: '처리', 조건: '허용 한도' } })
+  doc('flow', 'Flow', {
+    start: 'open',
+    nodes: { open: '확인', yes: '가능', no: '불가' },
+    transitions: { open: ['yes', 'no'] },
+  })
+  doc('policy', 'Policy', { rule: { days: 3 } })
+  write('extensions/sample/manifest.json', {
+    id: 'limits',
+    version: '1.0.0',
+    compatible: '1.x',
+    schemas: {},
+    checks: {
+      limits: {
+        script: 'tests/check.cjs',
+        args: [],
+        inputs: ['src/policy'],
+        output: 'result',
+        after: ['structure'],
+      },
+    },
+  })
+  write('extensions/sample/index.cjs', 'module.exports={}')
+  const code =
+    "module.exports=({manifest,confirm})=>{for(const t of ['Pick','Return']){const n=manifest.docs.Policy.rule.days;confirm(t+'/S/result','allow',true,n>=3);confirm(t+'/S/result','deny',false,n>=4)}return {status:'PASS',observed:{cases:4}}}"
+  write('tests/check.cjs', code)
+  c.tasks = tasks
+  write('docs.yaml', c)
+  ok('lock')
+  return { c, code }
+}
+
+test('같은 조건명은 업무별로 검증하고 검증 대상·검사 코드·제외·기대값 변경은 재승인한다', (t) => {
+  const f = fixture(t, 'basic', true)
+  const { ok, bad, write, publish, sign } = f
+  const { c, code } = setup(f)
+  assert.equal(bad('validate').code, 'CASE_APPROVAL')
+  assert.equal(bad('approve-cases', '--reason', '직접 승인').code, 'REVIEW_REQUIRED')
+  const signed = sign()
+  ok('approve-cases', '--approval', signed)
+  const report = publish()
+  assert.deepEqual(Object.keys(report.conditions), ['Pick/S/result', 'Return/S/result'])
+  assert.equal(report.traceability.gaps.length, 0)
+  assert.deepEqual(report.traceability.byLevel.model, { PASS: 2 })
+  const x = c.tasks[0].steps[0].conditions[0]
+  for (const change of [
+    { refs: ['Policy'] },
+    { check: 'another' },
+    { expected: { allow: false, deny: false } },
+    { applicability: 'excluded', exclusionReason: '범위 제외' },
+    { level: 'screen' },
+  ]) {
+    const copy = structuredClone(c)
+    Object.assign(copy.tasks[0].steps[0].conditions[0], change)
+    write('docs.yaml', copy)
+    assert.equal(bad('validate').code, 'CASE_APPROVAL')
+  }
+  write('docs.yaml', c)
+  write('tests/check.cjs', code + ' ')
+  assert.equal(bad('validate').code, 'CASE_APPROVAL')
+  assert.equal(bad('approve-cases', '--approval', signed).code, 'REVIEW_SIGNATURE')
+  write('tests/check.cjs', code)
+  x.cases.push('limit')
+  x.expected.limit = true
+  write('docs.yaml', c)
+  ok('approve-cases', '--approval', sign())
+  const incomplete = bad('verify', '--artifact', ok('build').id, '--fresh')
+  assert.deepEqual(incomplete.unmet[0].missing, ['limit'])
+  assert.equal(incomplete.unmet.length, 1)
+})
+
+test('분기 누락과 모호한 단언, 종료할 수 없는 반복을 각각 차단한다', (t) => {
+  const f = fixture(t, 'basic')
+  const { ok, bad, write, doc } = f
+  const { c, code } = setup(f)
+  delete c.tasks[1].branches['open->no']
+  write('docs.yaml', c)
+  ok('approve-cases', '--reason', '분기 검사')
+  assert.equal(bad('validate').code, 'BRANCH_COVERAGE')
+  c.tasks[1].branches['open->no'] = ['result/allow']
+  write('docs.yaml', c)
+  ok('approve-cases', '--reason', '같은 사례 재사용 금지')
+  assert.equal(bad('validate').code, 'BRANCH_CASE')
+  c.tasks[1].branches['open->no'] = ['result/deny']
+  write('docs.yaml', c)
+  write('tests/check.cjs', code.replace("t+'/S/result'", "'result'"))
+  ok('approve-cases', '--reason', '단언 검사')
+  assert.equal(
+    bad('verify', '--artifact', ok('build').id, '--fresh').rows.limits.code,
+    'ASSERTION_ID',
+  )
+  doc('flow', 'Flow', {
+    nodes: { open: '시작', yes: '완료', no: '재시도' },
+    start: 'open',
+    transitions: { open: ['yes', 'no'], no: ['no'] },
+  })
+  assert.equal(bad('validate').code, 'FLOW_EXIT')
+})
+
+test('기존 사례 잠금은 깨끗한 원본만 변환하고 이전 형식과 문서를 그대로 복구한다', (t) => {
+  const f = fixture(t, 'basic')
+  const { ok, bad, read, write, doc, commit } = f
+  const { c, code } = setup(f)
+  delete c.profile
+  c.tasks = c.tasks.slice(0, 1)
+  const task = c.tasks[0]
+  for (const key of ['scenario', 'flow', 'branches']) delete task[key]
+  write('docs.yaml', c)
+  doc('flow', 'Flow', { nodes: { one: '단계' } })
+  const lock = read('docs.lock')
+  delete lock.profile
+  lock.template.version = '1.4.0'
+  lock.tool.version = '1.10.0'
+  lock.requirements = [{ task: 'Pick', step: 'S', condition: 'result', cases: ['allow', 'deny'] }]
+  write('docs.lock', lock)
+  commit()
+  write('tests/check.cjs', code + ' ')
+  assert.equal(bad('upgrade', '--apply').code, 'CONFLICT')
+  write('tests/check.cjs', code)
+  assert.equal(ok('upgrade', '--apply').applied, true)
+  assert.equal(ok('validate').warnings[0].code, 'FLOW')
+  assert.equal(read('docs.lock').requirements[0].check, 'limits')
+  assert.deepEqual(read('docs.yaml'), c)
+  ok('upgrade', '--rollback')
+  assert.deepEqual(read('docs.lock'), lock)
+})
+
+test('적용 제외는 사유와 승인이 필요하며 실행 건수에 포함되지 않는다', (t) => {
+  const f = fixture(t, 'basic')
+  const { c } = setup(f)
+  const { ok, bad, write, publish } = f
+  const x = c.tasks[0].steps[0].conditions[0]
+  x.applicability = 'excluded'
+  delete x.check
+  write('docs.yaml', c)
+  assert.equal(bad('validate').code, 'APPLICABILITY')
+  x.exclusionReason = '이번 버전에는 반납만 지원'
+  write('docs.yaml', c)
+  write(
+    'tests/check.cjs',
+    "module.exports=({confirm,manifest})=>{const n=manifest.docs.Policy.rule.days;confirm('Return/S/result','allow',true,n>=3);confirm('Return/S/result','deny',false,n>=4);return {status:'PASS',observed:{days:n}}}",
+  )
+  ok('approve-cases', '--reason', '반납 범위')
+  const v = publish()
+  assert.deepEqual(v.traceability.byLevel.model, { NOT_APPLICABLE: 1, PASS: 1 })
+  assert.equal(v.traceability.tasks[0].branches['open->yes'][0].status, 'NOT_APPLICABLE')
+  delete c.profile
+  write('docs.yaml', c)
+  assert.equal(bad('lock').code, 'PROFILE')
+})
+
+test('다른 서비스 소유 데이터는 해당 서비스의 읽기 계약으로 연결한다', (t) => {
+  const { ok, bad, doc } = fixture(t, 'integrated')
+  for (const id of ['Catalog', 'Desk'])
+    doc('service', id, { sections: { 책임: id, '소유 데이터': id } })
+  doc('entity', 'Item', {
+    service: 'Catalog',
+    fields: { name: { type: 'string', required: true } },
+  })
+  const get = {
+    method: 'GET',
+    path: '/items',
+    public: true,
+    request: {},
+    responses: { 200: { name: 'string' } },
+    examples: { 200: { name: 'one' } },
+  }
+  const save = (binding) =>
+    doc('api-docs', 'DeskApi', {
+      provider: 'Desk',
+      operations: {
+        list: { ...get, bindings: { name: { field: 'Item#fields.name', ...binding } } },
+      },
+    })
+  doc('api-docs', 'CatalogApi', { provider: 'Catalog', operations: { find: get } })
+  save({ source: 'generated' })
+  assert.equal(bad('validate').code, 'SERVICE_OWNER')
+  save({ source: 'lookup', via: 'DeskApi#operations.list' })
+  assert.equal(bad('validate').code, 'SERVICE_LOOKUP')
+  save({ source: 'lookup', via: 'CatalogApi#operations.find' })
+  assert.ok(ok('context', '--doc', 'CatalogApi').direct.includes('DeskApi'))
+})
+
+test('화면 진입 권한과 동작 권한을 각각 확인하고 인계 검사를 요구한다', (t) => {
+  const { doc, ok, bad, read, write } = fixture(t, 'frontend')
+  const permission = 'Access#permissions.view'
+  doc('permission', 'Access', {
+    resources: { records: ['read'] },
+    permissions: { view: { resource: 'records', action: 'read' } },
+    roles: { reader: { permissions: ['view'] } },
+  })
+  doc('api-docs', 'Records', {
+    operations: {
+      find: {
+        method: 'GET',
+        path: '/records',
+        permission,
+        request: {},
+        responses: { 200: { total: 'integer' } },
+        examples: { 200: { total: 1 } },
+      },
+    },
+  })
+  const menu = (route) =>
+    doc('ia', 'Menu', {
+      sections: { 메뉴: '목록', '진입 경로': '/list' },
+      routes: { '/list': route },
+    })
+  const view = (action) =>
+    doc('view', 'List', {
+      permission,
+      layout: 'list',
+      uses: ['list'],
+      actions: { open: action },
+    })
+  menu({ view: 'List' })
+  view({ operation: 'Records#operations.find', permission })
+  assert.equal(bad('validate').code, 'ROUTE_PERMISSION')
+  menu({ view: 'List', permission })
+  view({ operation: 'Records#operations.find' })
+  assert.equal(bad('validate').code, 'ACTION_PERMISSION')
+  view({ operation: 'Records#operations.find', permission })
+  assert.equal(bad('validate').code, 'HANDOFF_CHECK')
+  write('docs.yaml', { ...read('docs.yaml'), extensions: ['./extensions/view'] })
+  write('extensions/view/manifest.json', {
+    id: 'views',
+    version: '1.0.0',
+    compatible: '1.x',
+    schemas: {},
+    checks: {
+      clicks: {
+        script: 'tests/view.cjs',
+        args: [],
+        inputs: ['src/view'],
+        output: 'views',
+        documents: ['List'],
+        handoff: true,
+      },
+    },
+  })
+  write('extensions/view/index.cjs', 'module.exports={}')
+  write('tests/view.cjs', "module.exports=()=>({status:'PASS',observed:{}})")
+  ok('lock')
+  assert.equal(ok('validate').count, 4)
+  const v = bad('verify', '--artifact', ok('build').id, '--fresh')
+  assert.equal(v.rows.clicks.code, 'VIEW_NOT_RUN')
+})
+
+test('후보에서만 실행한 필수 단언은 실제 게시 경로에서 누락되면 복구한다', (t) => {
+  const f = fixture(t, 'basic')
+  const { code } = setup(f)
+  const { ok, bad, read, write, commit, file } = f
+  const path = 'extensions/sample/manifest.json'
+  const spec = read(path)
+  spec.checks.limits.handoff = true
+  write(path, spec)
+  write(
+    'tests/check.cjs',
+    code
+      .replace('{manifest,confirm}', '{manifest,confirm,site}')
+      .replace('for(const t', "if(!site.endsWith('local'))for(const t"),
+  )
+  ok('lock')
+  ok('approve-cases', '--reason', '실제 경로에서 재검사')
+  commit()
+  const id = ok('build').id
+  ok('verify', '--artifact', id, '--fresh')
+  const result = bad('publish', '--artifact', id, '--target', 'local')
+  assert.equal(result.error.code, 'HANDOFF')
+  assert.match(result.error.message, /게시 경로의 필수 사례 실행/)
+  assert.equal(result.recovery.status, 'PASS')
+  assert.equal(fs.existsSync(file('dist/local')), false)
+})

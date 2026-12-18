@@ -16,6 +16,8 @@ node verify-install.cjs
 node new-project.cjs ../team-docs glossary,policy
 ```
 
+공동 작성용 양식으로 시작하려면 위 명령 대신 `node new-project.cjs ../team-docs --profile integrated`를 실행합니다. basic, api, frontend, infrastructure도 선택할 수 있습니다. 검토자 공개키를 PROJECT_DOCS_REVIEW_PUBLIC_KEY에 절대 경로로 설정하면 초기화 명령에 `--signed-cases`를 추가할 수 있습니다. 생성된 README에 작성부터 검증, 게시까지의 예제가 있습니다.
+
 Windows PowerShell에서는 아래 명령으로 현재 터미널에서 CLI를 활성화합니다.
 
 ```powershell

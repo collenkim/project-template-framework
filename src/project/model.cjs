@@ -43,8 +43,7 @@ function model() {
     docs = {},
     pending = {},
     checks = {},
-    outputs = {},
-    conditions = {}
+    outputs = {}
   const addCheck = (id, kind, after = [], extra = {}) => {
     ok(valid(id) && !checks[id], 'CHECK_ID', id, '고유 검사', id)
     checks[id] = {
@@ -133,7 +132,7 @@ function model() {
     }
     ok(c.kinds.includes(d.kind), 'INACTIVE', f, c.kinds, d.kind)
     ok(
-      d.title && ['approved', 'draft'].includes(d.status) && Array.isArray(d.refs),
+      ['approved', 'draft', 'in_review', 'rejected'].includes(d.status) && Array.isArray(d.refs),
       'COMMON',
       f,
       '제목·상태·참조',
@@ -141,6 +140,7 @@ function model() {
     )
     docs[id] = { ...d, file: f }
   }
+  const warnings = require('./quality.cjs').review(c, docs, l.template.version)
   const approved = Object.fromEntries(
     Object.entries(docs).filter(([, d]) => d.status === 'approved'),
   )
@@ -150,12 +150,20 @@ function model() {
     registry = {},
     unique = new Set()
   function target(r, source) {
+    ok(
+      typeof r?.to === 'string' && /^[A-Za-z][\w-]*(?:#[^#.]+(?:\.[^#.]+)*)?$/.test(r.to),
+      'REF',
+      source,
+      '문서 ID 또는 ID#필드.경로',
+      r?.to,
+    )
     const [id, key] = r.to.split('#'),
       d = approved[id]
-    if (r.required === false && !d) return
+    if (r.required === false && !Object.hasOwn(approved, id)) return
+    ok(!Object.hasOwn(Object.prototype, id), 'REF', source, '유효한 문서 ID', id)
     ok(!pending[id] || pending[id].status === 'adopted', 'PENDING', source, '채택된 결정', id)
     if (pending[id]) return
-    ok(d, 'REF', source, '승인된 참조', r.to)
+    ok(Object.hasOwn(approved, id), 'REF', source, '승인된 참조', r.to)
     ok(!r.kind || r.kind === d.kind, 'REF_KIND', source, r.kind, d.kind)
     let value = d
     if (key)
@@ -201,6 +209,11 @@ function model() {
         'file',
         'body',
         'description',
+        'domain',
+        'owner',
+        'purpose',
+        'reviewers',
+        ...(k === 'entity' ? ['service'] : []),
         ...schemas[k],
         ...(c.required?.[k] || []),
         ...plugins.flatMap((x) => x.m.schemas?.[k] || []),
@@ -226,14 +239,18 @@ function model() {
       ok(!unique.has(name), 'DUPLICATE', at, '단일 정의', name)
       unique.add(name)
     }
-    const refs = [...d.refs, ...plugins.flatMap((x) => x.code.refs?.(d) || [])].map((r) =>
-      typeof r === 'string' ? { to: r } : r,
-    )
+    const relations = require('./relations.cjs')
+    const grants = k === 'permission' ? relations.permissions(d) : undefined
+    const refs = [
+      ...d.refs,
+      ...relations.references(d, c, approved),
+      ...plugins.flatMap((x) => x.code.refs?.(d) || []),
+    ].map((r) => (typeof r === 'string' ? { to: r } : r))
     graph[id] = []
     nav[id] = []
     for (const r of refs) {
       ok(
-        r.to && ['value', 'link'].includes(r.mode || 'value'),
+        r?.to && ['value', 'link'].includes(r.mode || 'value'),
         'REF_MODE',
         at,
         'value 또는 link',
@@ -273,6 +290,7 @@ function model() {
       refs,
       outputs: names,
       uses: d.uses || [],
+      ...(grants ? { grants } : {}),
       checks: sequence.filter(
         (i) =>
           active(i) &&
@@ -285,7 +303,6 @@ function model() {
     registry[id].consumers = reverse[id] || []
     registry[id].inputs = [...new Set([registry[id].file, ...graph[id].map((k) => docs[k].file)])]
   }
-  const taskIds = new Set()
   for (const x of Object.values(checks))
     if (x.handoff)
       ok(
@@ -317,32 +334,9 @@ function model() {
       '누락',
     )
   }
-  for (const t of c.tasks || []) {
-    ok(valid(t.id) && !taskIds.has(t.id), 'TASK', t.id, '고유 업무', t.id)
-    taskIds.add(t.id)
-    for (const step of t.steps) {
-      ok(valid(step.id) && !taskIds.has(step.id), 'STEP', step.id, '고유 단계', step.id)
-      taskIds.add(step.id)
-      for (const cond of step.conditions) {
-        ok(
-          valid(cond.id) &&
-            !conditions[cond.id] &&
-            cond.refs.length &&
-            Array.isArray(cond.cases) &&
-            cond.cases.length &&
-            cond.cases.every(valid) &&
-            new Set(cond.cases).size === cond.cases.length,
-          'CONDITION',
-          step.id,
-          '고유 조건·사례와 근거',
-          cond.id,
-        )
-        for (const to of cond.refs) target({ to }, 'docs.yaml#' + cond.id)
-        conditions[cond.id] = { ...cond, task: t.id, step: step.id }
-      }
-    }
-  }
-  return {
+  const conditions = require('./conditions.cjs').validate(c, approved, target)
+  const result = {
+    warnings,
     c,
     l,
     hash,
@@ -359,5 +353,7 @@ function model() {
     sorted,
     active,
   }
+  result.traceability = require('./traceability.cjs').summary(result)
+  return result
 }
 module.exports = { model, inputs }

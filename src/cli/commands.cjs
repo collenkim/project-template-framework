@@ -11,7 +11,9 @@ function current(id) {
     return { status: 'PASS', artifact: id, run: r.run }
   } catch (e) {
     return {
-      status: ['STALE', 'LOCK', 'FILES', 'MANIFEST', 'BROKEN_LINK'].includes(e.code)
+      status: ['STALE', 'LOCK', 'CASE_APPROVAL', 'FILES', 'MANIFEST', 'BROKEN_LINK'].includes(
+        e.code,
+      )
         ? 'STALE'
         : 'NOT_RUN',
       reason: e.message,
@@ -28,7 +30,13 @@ module.exports = async (cmd, opt) => {
   }
   const m = model()
   if (cmd === 'validate')
-    return { status: 'PASS', count: m.sorted.length, checks: m.sequence.filter(m.active) }
+    return {
+      status: 'PASS',
+      count: m.sorted.length,
+      checks: m.sequence.filter(m.active),
+      warnings: m.warnings,
+      traceability: m.traceability,
+    }
   if (cmd === 'baseline') return baseline(m)
   if (cmd === 'impact') return impact(m, opt)
   if (cmd === 'verify') {
@@ -71,6 +79,8 @@ module.exports = async (cmd, opt) => {
         artifact: out.id,
         작업: task?.id,
         업무: m.c.tasks,
+        업무연결: m.traceability,
+        작성주의: m.warnings,
         조건: m.conditions,
         결정: m.pending,
         등록: m.registry,

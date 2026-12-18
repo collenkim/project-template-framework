@@ -20,6 +20,19 @@ async function replay() {
     const r = await execute(m, a, run, k, target, 'handoff')
     rows[k] = r
     ok(r.status === 'PASS', 'HANDOFF', k, '실제 경로 동작', r.error)
+    if (modern) {
+      const { coverage } = moduleFor('verification', 'selection')
+      const missing = Object.values(coverage(m, rows)).filter(
+        (c) => c.check === k && c.status !== 'PASS' && c.status !== 'NOT_APPLICABLE',
+      )
+      ok(
+        !missing.length,
+        'HANDOFF',
+        k,
+        '게시 경로의 필수 사례 실행',
+        missing.map((c) => c.id),
+      )
+    }
   }
   inspect(target, a)
   write('result.json', { status: 'PASS', rows, hash: sha(a.files) })

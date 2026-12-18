@@ -12,9 +12,13 @@ npm test는 임시 프로젝트와 README의 첫 문서 예시로 실행합니�
 
 ## 코드 위치
 
+`test/standards.test.cjs`가 새 프로젝트 안내서의 예제를 실제 파일로 작성하고 임시 저장소의 검증과 로컬 게시까지 확인합니다. 유형이나 필수 문단을 바꾸면 schema.json, templates/default/forms.json, kit/start.md와 관련 검사를 함께 확인하세요.
+
 | 경로 | 수정할 내용 |
 | --- | --- |
 | cli.cjs, src/cli | 실행 진입점, 인자·도움말, 명령 처리 |
+| src/project/quality.cjs, relations.cjs | 문서별 내용 검사, 권한 상속과 문서 간 연결 |
+| src/project/conditions.cjs, traceability.cjs | 검증 기준 지문, 업무별 분기와 누락 사례 집계 |
 | src/harness | 작업 문맥, 허용 범위, 독립 검토, 오류 안내와 인계 |
 | src/project | 초기화, 잠금, 원본 등록, 참조 검사 |
 | src/generation | 영향 분석, 공통 레이아웃, HTML과 후보 생성 |

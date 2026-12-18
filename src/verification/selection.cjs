@@ -24,28 +24,47 @@ function overlaps(a, b) {
 function coverage(m, rows) {
   const result = {}
   for (const [id, c] of Object.entries(m.conditions)) {
+    if (c.applicability === 'excluded') {
+      result[id] = {
+        ...c,
+        assertions: [],
+        missing: [],
+        status: 'NOT_APPLICABLE',
+        reason: c.exclusionReason,
+      }
+      continue
+    }
     const r = rows[c.check]
     const assertions = (r?.assertions || []).filter(
-      (x) => x.condition === id && x.task === c.task && x.step === c.step,
+      (x) => x.condition === (c.id ?? id) && x.task === c.task && x.step === c.step,
     )
-    const missing = c.cases.filter((k) => !assertions.some((x) => x.test === k))
+    const missing = c.cases.filter(
+      (k) => !assertions.some((x) => x.test === k && x.status === 'PASS'),
+    )
     const fail = assertions.some((x) => x.status === 'FAIL')
     const pass = r?.status === 'PASS' && !missing.length
     result[id] = {
       ...c,
       assertions,
       missing,
-      status: fail ? 'FAIL' : pass ? 'PASS' : 'NOT_RUN',
+      status: fail
+        ? 'FAIL'
+        : pass
+          ? 'PASS'
+          : r?.reason?.startsWith('선행 실패')
+            ? 'BLOCKED'
+            : 'NOT_RUN',
       reason: !m.checks[c.check]
         ? '미연결'
         : fail
           ? 'ASSERTION_FAIL'
           : pass
             ? '확인'
-            : 'CONDITION_NOT_RUN',
+            : r?.reason || 'CONDITION_NOT_RUN',
       evidence: r?.dir,
     }
   }
   return result
 }
-module.exports = { plan, overlaps, coverage }
+const satisfied = (x) => x.status === 'PASS' || x.status === 'NOT_APPLICABLE'
+module.exports = { plan, overlaps, coverage, satisfied }

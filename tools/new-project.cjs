@@ -3,12 +3,18 @@ const fs = require('node:fs'),
   cp = require('node:child_process'),
   crypto = require('node:crypto')
 const { values, positionals } = require('node:util').parseArgs({
-  options: { harness: { type: 'boolean' } },
+  options: {
+    harness: { type: 'boolean' },
+    profile: { type: 'string' },
+    'signed-cases': { type: 'boolean' },
+  },
   allowPositionals: true,
 })
 const [destination, kinds] = positionals
-if (!destination || positionals.length > 2) {
-  console.error('사용법 · node new-project.cjs 새폴더 [glossary,policy] [--harness]')
+if (!destination || positionals.length > 2 || (kinds && values.profile)) {
+  console.error(
+    '사용법 · node new-project.cjs 새폴더 [glossary,policy | --profile 유형] [--harness] [--signed-cases]',
+  )
   process.exit(1)
 }
 const root = p.resolve(destination),
@@ -49,8 +55,8 @@ cp.execFileSync(
     cli,
     'init',
     root,
-    '--kinds',
-    kinds || 'glossary,policy',
+    ...(values.profile ? ['--profile', values.profile] : ['--kinds', kinds || 'glossary,policy']),
+    ...(values['signed-cases'] ? ['--signed-cases'] : []),
     ...(values.harness ? ['--harness'] : []),
   ],
   { stdio: 'inherit' },

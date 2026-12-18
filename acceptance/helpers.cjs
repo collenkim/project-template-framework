@@ -32,6 +32,13 @@ function clone(c,name,branch){const dest=p.join(lab,name+'-'+base);run(local,['g
 function setup(c){
  if(json(c+'/docs.lock').tool.version!==require('../package.json').version)run(c,['upgrade','--apply']);run(c,['lock']);run(c,['validate'])
 }
+// 격리 사본에서만 승인 차단을 먼저 확인한 뒤 원래 오류 주입 검사를 계속한다.
+function approveFixture(c){
+ if(!p.resolve(c).startsWith(p.resolve(lab)+p.sep))throw Error('격리 사본 필요')
+ run(c,['validate'],'CASE_APPROVAL')
+ run(c,['approve-cases','--reason','격리 시험의 검증 기준 변경'])
+ return ()=>run(c,['approve-cases','--rollback'])
+}
 function fixture(c,checkId,k,change,expected,mode='validate'){
  const test=()=>{if(mode==='validate')return run(c,['validate'])
  const a=build(c);return verify(c,a,['--scenario',checkId,'--fresh'])}
@@ -44,3 +51,4 @@ function fixture(c,checkId,k,change,expected,mode='validate'){
  test()
 }
 module.exports={w,local,lab,bundle,A,B,sha,read,json,put,exists,rel,file,section,record,run,check,build,verify,publish,edit,commit,clone,setup,fixture,base,cli,setPrefix:x=>prefix=x}
+module.exports.approveFixture=approveFixture

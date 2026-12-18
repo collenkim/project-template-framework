@@ -40,6 +40,8 @@ const copy = [
   'tools/sign-review.cjs',
   'docs/usage.md',
   'docs/authoring.md',
+  'schema.json',
+  'templates/default/kit/start.md',
   'docs/operations.md',
   'docs/parallel.md',
   'docs/development.md',

@@ -27,7 +27,17 @@ function init(dir, opt) {
   )
   const pkg = json(root + '/package.json'),
     forms = json(root + '/forms.json'),
-    kinds = [...new Set((opt.kinds ?? 'glossary,policy').split(',').map((k) => k.trim()))]
+    profiles = require('../../schema.json').profiles
+  if (opt.profile)
+    ok(Object.hasOwn(profiles, opt.profile), 'PROFILE', 'init', Object.keys(profiles), opt.profile)
+  const selected = opt.profile ? profiles[opt.profile] : (opt.kinds ?? 'glossary,policy').split(',')
+  const kinds =
+    selected.includes('*') && opt.profile
+      ? Object.keys(forms)
+      : [...new Set(selected.map((k) => k.trim()))]
+  const caseReviewer = opt['signed-cases']
+    ? require('../harness/review.cjs').reviewerKey('--signed-cases')
+    : undefined
   ok(
     pkg.name === 'project-docs-template' && pkg.version.startsWith('1.'),
     'TEMPLATE',
@@ -63,6 +73,7 @@ function init(dir, opt) {
       title: '',
       status: 'draft',
       refs: [],
+      ...(opt.profile ? { owner: '', domain: '', purpose: '' } : {}),
       ...forms[k],
     })
   for (const d of ['decisions', 'extensions', 'tests']) write(d + '/.gitkeep', '')
@@ -73,6 +84,7 @@ function init(dir, opt) {
     source: 'src',
     kinds,
     extensions: [],
+    ...(opt.profile ? { profile: opt.profile } : {}),
     tasks: [],
     ...(opt.harness ? { harness: true } : {}),
   })
@@ -84,6 +96,8 @@ function init(dir, opt) {
       hash: sha([read(root + '/forms.json'), hashes(root + '/kit')]),
     },
     tool: tool(),
+    ...(opt.profile ? { profile: opt.profile } : {}),
+    caseReviewer,
     requirements: [],
     extensions: [],
   })

@@ -16,7 +16,7 @@ const {
 } = require('../shared/base.cjs')
 const { model } = require('../project/model.cjs')
 const { candidate, report } = require('../generation/site.cjs')
-const { plan, overlaps, coverage } = require('./selection.cjs')
+const { plan, overlaps, coverage, satisfied } = require('./selection.cjs')
 const trust = require('../shared/trust.cjs')
 function env() {
   let browser
@@ -221,7 +221,7 @@ async function verify(m, opt) {
       r.status === 'PASS' &&
       Object.values(coverage(m, { [id]: r }))
         .filter((c) => c.check === id)
-        .every((c) => c.status === 'PASS')
+        .every(satisfied)
     ) {
       trust.save(f, 'cache/' + key, r)
       write(f + '.sha256', sha(r))
@@ -252,7 +252,7 @@ async function verify(m, opt) {
   }
   const conditions = coverage(m, rows),
     unmet = Object.values(conditions).filter(
-      (v) => v.status !== 'PASS' && (!partial || ids.includes(v.check)),
+      (v) => !satisfied(v) && (!partial || ids.includes(v.check)),
     )
   let status = ids.every((k) => rows[k].status === 'PASS') && !unmet.length ? 'PASS' : 'FAIL'
   try {
@@ -274,6 +274,18 @@ async function verify(m, opt) {
     ]),
   )
   const obj = {
+    traceability: require('../project/traceability.cjs').summary(m, conditions),
+    provenance: {
+      source: m.hash,
+      outputs: sha(a.files),
+      tool: m.l.tool.hash,
+      commit: a.commit,
+      requirements: sha(m.l.requirements),
+      approval: m.l.approval ? sha(m.l.approval) : null,
+      scope: partial ? 'partial' : 'full',
+      executed: ids.filter((id) => rows[id].mode === 'EXECUTED'),
+      reused: ids.filter((id) => rows[id].mode === 'REUSED'),
+    },
     selection,
     project: m.c.project,
     run,
@@ -310,6 +322,8 @@ async function verify(m, opt) {
     run,
     artifact,
     status,
+    scope: obj.provenance.scope,
+    coverage: obj.traceability.byLevel,
     rows: Object.fromEntries(
       ids.map((id) => [id, rows[id].error || rows[id].mode || rows[id].reason]),
     ),
@@ -350,7 +364,7 @@ function verified(m, id, a) {
     )
   }
   ok(
-    Object.values(coverage(m, v.rows)).every((c) => c.status === 'PASS'),
+    Object.values(coverage(m, v.rows)).every(satisfied),
     'CONDITION_NOT_RUN',
     id,
     '모든 조건',

@@ -20,12 +20,27 @@
 
 ## 확장과 조건 변경
 
+도구 1.11.0, 스키마 1.2.0, 기본 양식 1.5.0을 기준으로 합니다. 구형 사례 잠금은 기존 업무·단계·조건·사례가 일치하고 docs.yaml, extensions, tests가 커밋된 상태에서 upgrade로 이전합니다. 변환된 근거와 검사 지문은 적용 전에 검토합니다. 구형 1.0~1.4 양식에서 프로필 없이 작성한 흐름에 시작과 전이가 모두 없으면 경고합니다. 새 양식과 프로필에서는 두 항목이 필수입니다. 프로필을 선택한 프로젝트는 잠금과 같은 프로필을 유지해야 합니다.
+
 | 목적 | 확인 | 적용 | 마지막 적용 취소 |
 | --- | --- | --- | --- |
 | 확장 지문 | lock --preview | lock | lock --rollback |
-| 필수 조건과 사례 | Git 원본 차이 검토 | approve-cases --reason "승인 근거" | approve-cases --rollback |
+| 조건과 사례 | approve-cases --preview | approve-cases --reason "승인 근거" 또는 --approval 승인.json | approve-cases --rollback |
 
 표의 명령 앞에 `project-docs`를 붙입니다. 일반 lock으로 필수 사례 삭제가 승인되지는 않습니다. 두 가지를 함께 바꿨다면 확장부터 고정한 뒤 사례를 승인합니다.
+
+승인 대상은 업무·단계·조건·사례, 근거 경로, 시나리오와 흐름 ID, 분기 매핑, 검증 수준, 기대값, 적용 여부와 제외 사유, 담당 검사 명세와 진입 파일의 지문입니다. 참조 문서의 내용이나 별도 입력 파일은 후보 지문에 포함되므로 변경 후 새로 검증합니다. 잠금 취소는 가장 최근에 적용한 명령부터 진행하며 원본 파일은 따로 복원합니다.
+
+## 검증 기준에 검토자 서명 적용하기
+
+1. 검토자가 관리하는 Ed25519 공개키 PEM 파일의 절대 경로를 `PROJECT_DOCS_REVIEW_PUBLIC_KEY`에 설정합니다. `project-docs init ../team-docs --profile integrated --signed-cases`로 공개키를 잠금에 기록합니다. 개인키는 검토자만 접근하는 별도 경로에 둡니다. Git에서 잠금과 승인 정책 변경을 보호합니다.
+2. 변경자가 `project-docs approve-cases --preview`의 JSON 출력을 UTF-8 요청 파일로 저장합니다. 검토자는 Git 차이, 이전 잠금, 프로젝트, 근거·예외와 기대값, 실제 검사 코드가 요청과 일치하는지 확인합니다.
+3. 검토자는 별도 환경에서 `node tools/sign-review.cjs 요청.json 개인키.pem "검토 근거" 승인.json`을 실행합니다. 오프라인 배포본은 루트의 sign-review.cjs를 사용합니다.
+4. 변경자가 `project-docs approve-cases --approval 승인.json`을 실행한 뒤 validate, build와 검증을 진행합니다. 기준을 다시 바꾸면 새 서명이 필요합니다. 서명을 선택하지 않은 프로젝트의 사유 기록은 검토자 신원을 인증하지 않습니다. 작업별 게시 승인 절차는 [별도 안내](harness.md#게시-전에-검토자-서명-받기)를 따릅니다.
+
+## 검증 공백과 근거 확인
+
+`validate`의 traceability.documents는 조건·시나리오·흐름에 직접 연결된 문서를 DIRECT, 그 문서가 값으로 참조하는 문서를 SHARED, 나머지를 UNLINKED로 표시합니다. 전체 문서 중 업무 사례에 연결할 범위는 팀에서 결정합니다. 검증 전 DEFINED는 등록된 조건입니다. 검증 후 history의 report.json에서 tasks의 분기별 사례, byLevel의 수준별 집계, gaps의 누락, conditions의 기대값·관찰값과 실행 위치를 대조합니다. provenance에는 원본·도구·승인 지문, 부분 또는 전체 범위와 실행·재사용 목록이 있습니다. 제외는 NOT_APPLICABLE로 구분합니다.
 
 ## 게시 실패와 복구
 

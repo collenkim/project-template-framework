@@ -61,6 +61,7 @@ function fromGit(base, m) {
   for (const d of Object.values(docs))
     graph[d.id] = [
       ...d.refs,
+      ...require('../project/relations.cjs').references(d, c),
       ...(sha(l.extensions) === sha(m.l.extensions)
         ? m.plugins.flatMap((x) => x.code.refs?.(d) || [])
         : []),
@@ -155,6 +156,14 @@ function impact(m, opt) {
       m.active(k) &&
       (reasons.length ||
         !m.checks[k].documents ||
+        Object.values(m.conditions).some(
+          (cond) =>
+            cond.check === k &&
+            (cond.refs.some((ref) => touched.has(ref.split('#')[0])) ||
+              m.c.tasks.some(
+                (t) => t.id === cond.task && (touched.has(t.flow) || touched.has(t.scenario)),
+              )),
+        ) ||
         m.checks[k].documents.some((x) => touched.has(x))),
   )
   const result = {
@@ -178,7 +187,9 @@ function impact(m, opt) {
     reasons,
     excluded: m.sequence.filter((i) => !selected.includes(i)),
     pending: Object.keys(m.pending),
-    unlinked: Object.keys(m.conditions).filter((k) => !m.checks[m.conditions[k].check]),
+    unlinked: Object.keys(m.conditions).filter(
+      (k) => m.conditions[k].applicability !== 'excluded' && !m.checks[m.conditions[k].check],
+    ),
   }
   report('review/impact', '변경 영향 · 원본과 소비 경로', result)
   return result

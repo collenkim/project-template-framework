@@ -2,7 +2,7 @@
 
 ## 무엇을 어디에 쓸까
 
-`docs.yaml`의 `kinds` 배열은 사용하는 유형만 포함합니다. `init --kinds`에서 선택한 유형의 양식만 복사됩니다. 나중에 추가하려면 배열에 유형을 등록한 뒤 `src/유형/`에 원본을 작성합니다.
+`init --profile`로 목적별 양식을 선택하거나 `init --kinds`로 유형을 직접 고릅니다. 나중에 추가하려면 `docs.yaml`의 `kinds`에 등록한 뒤 `src/유형/`에 원본을 작성합니다. [초기화 안내서](../templates/default/kit/start.md)의 예제는 프로필 방식입니다. 아래 연결 예시는 유형 직접 선택 방식입니다. 프로필을 쓴다면 각 문서에 domain, owner, purpose를 채웁니다.
 
 | 유형 | 직접 정의하는 내용 | 필수 속성 |
 | --- | --- | --- |
@@ -10,10 +10,18 @@
 | policy | 적용 대상과 판단 조건 | rule |
 | entity | 저장 필드, 자료형과 필수 여부 | fields 아래 type, required |
 | api-docs | 호출과 응답 계약 | operations의 각 항목에 method, path, request, responses |
-| flow | 업무 단계, 분기와 종료 | nodes |
+| flow | 업무 단계, 분기와 종료 | nodes, start, transitions |
 | view | 화면 구성과 사용자 동작 | layout, actions, uses 및 실제 경로 검사 |
+| permission | 리소스별 동작, 권한, 역할과 상속, 선택적인 사용자 배정 | resources, permissions, roles |
+| code, error | 코드별 의미, 오류별 설명 | 각각 values, errors |
+| infrastructure | 구성요소의 역할과 통신 방향 | components, connections, sections |
+| overview, requirement, tech | 목표와 범위, 대상과 완료 조건, 기술 환경과 버전 | sections |
+| architecture, service, environment | 구성과 연결, 서비스 책임과 데이터, 환경 변수 이름과 필수 여부 | sections |
+| ia, component | 메뉴와 진입 경로, 공통 UI의 입력과 동작 및 상태 | sections |
+| integration, data-policy | 연동 계약과 장애 처리, 데이터 저장·보존·보호 | sections |
+| scenario, handoff | 업무·단계·조건, 결과와 인계 경로 | sections |
 
-추가 문서 키는 overview, tech, architecture, service, environment, ia, scenario, handoff입니다. 모두 sections에 문단을 작성합니다. IA는 메뉴와 진입 경로를, view는 화면 내부 동작을 다룹니다.
+문단의 필수 제목은 [스키마](../schema.json)의 sections와 양식에 있습니다. 프로필에서는 해당 제목을 유지하고 문단을 추가할 수 있습니다. 인프라는 목적·범위·환경만 공통 문단으로 두고, 구성요소는 ID별 purpose를 작성합니다. 연결은 from, to, protocol과 선택 포트로 표현합니다.
 
 ## 연결 예시
 
@@ -50,7 +58,7 @@ rule:
 ```
 
 - 파일은 YAML, JSON 또는 YAML 머리말을 `---`로 감싼 Markdown으로 작성합니다. Markdown 본문은 제목·문단·굵은 글씨를 지원합니다.
-- ID는 영문자로 시작하고 영숫자·밑줄·붙임표만 사용합니다. 파일을 이동해도 ID를 유지합니다. 문서 상태는 draft 또는 approved입니다. 업무 상태는 별도 속성에 씁니다.
+- ID는 영문자로 시작하고 영숫자·밑줄·붙임표만 사용합니다. 파일을 이동해도 ID를 유지합니다. draft, in_review, rejected의 내용 경고는 validate의 warnings에서 확인합니다. approved만 생성하며 미완성 내용과 잘못된 연결은 차단합니다. 업무 상태는 별도 속성에 씁니다.
 - 참조는 문서 ID 또는 `ID#점.경로`입니다. kind와 type을 지정하면 문서 유형과 필드 자료형을 검사합니다. mode가 value이면 생성 의존성, link이면 탐색 전용입니다. required가 false이면 대상 문서 생략을 허용합니다. 순환 탐색과 Flow 내부 재시도는 가능합니다.
 - 특정 항목을 필수로 지정할 때는 docs.yaml의 required에 유형별 키 배열을 둡니다. allowed에는 유형별 점 경로와 허용값 배열을 둡니다.
 - decisions의 pending에는 id, related, reason을, adopted에는 승인된 문서 연결과 basis를 둡니다. 승인 문서가 미결정 결과를 필수 참조하면 게시할 수 없습니다.
@@ -76,9 +84,23 @@ manifest의 checks에서 검사 ID별로 script, args, inputs, output, documents
 
 docs.yaml의 tasks → steps → conditions에 id, check, refs, cases를 선언합니다. 필수 사례 확인이 빠지면 검사 함수가 성공하더라도 게시 자격이 생기지 않습니다. 등록 후에는 [잠금과 사례 승인 절차](operations.md)를 따릅니다. 확장과 검사는 신뢰한 로컬 코드만 실행하세요.
 
-## 1.4.0 구조 검사
+## 소유권과 참조
+
+| 작성 위치 | 연결 규칙 |
+| --- | --- |
+| entity | service에 소유 서비스 ID를 둡니다. 필드의 references는 `Item#fields.id`처럼 같은 자료형을 가리킵니다. code는 코드 문서 ID이며 stored의 값이 등록돼 있어야 합니다. |
+| api-docs | provider는 서비스 ID이며 호출별 재지정이 가능합니다. 프로필에서는 공개 호출에 public을 true로 표시하고, 제한 호출은 `Access#permissions.view`처럼 permission을 연결합니다. policy는 정책 ID입니다. |
+| operations의 bindings | 항목별 field에 저장 필드를 연결합니다. 요청값은 input, 생성값은 generated, 저장 기본값은 default, 정책 계산은 computed와 policy, 조회는 lookup을 사용합니다. 형 변환은 conversion에 근거를 적습니다. 소유자와 제공자가 다르면 lookup과 소유자 GET 호출을 가리키는 via가 필요합니다. |
+| flow의 nodes, view의 actions | 동작에 operation을 `Records#operations.getRecord`처럼 연결하면 양쪽 permission이 일치해야 합니다. policy도 연결할 수 있습니다. |
+| ia의 routes | 경로별 view에 화면 ID를 둡니다. 경로와 화면의 permission은 일치해야 합니다. |
+
+예를 들어 `bindings: {name: {source: input, field: Item#fields.name}}`은 요청의 name을 저장 필드에 대응시킵니다. 명시한 연결을 기준으로 검사하고 변경 영향을 계산합니다. 문장 속의 암묵적인 관계는 작성자가 확인하고 구조화합니다.
+
+## 구조 검사
 
 - rule은 비어 있지 않은 맵입니다. schema.json의 ruleFields 외에 필요한 키는 docs.yaml 또는 확장 manifest의 ruleFields에 추가합니다. 중첩 속성은 부모와 자식 경로를 함께 등록합니다. 예를 들어 `ruleFields: [window, window.offset]`입니다. 키 소유권은 검토 대상입니다.
 - operations는 비어 있지 않은 operationId 맵입니다. method는 HTTP 토큰, path는 /로 시작하는 경로, request는 필드 배열 또는 객체입니다. responses는 100~599 코드별 문자열·객체·필드 배열을 사용합니다. 선택 속성 examples는 응답 코드별 예시입니다. 필드 배열에 선언된 값이 모두 있는지 확인합니다.
-- entity의 stored 목록을 기준으로 creatable·readable이 부분집합인지 검사합니다. Flow에 start와 transitions를 함께 지정하면 시작점·전이·도달 가능성과 종료점을 검사합니다. 예를 들어 `start: open`, `transitions: {open: [done], done: []}`은 nodes의 open과 done을 연결합니다.
+- 프로필에서는 모든 응답 코드의 examples와 입력이 있는 호출의 requestExample을 작성합니다. 경로 변수 이름은 pathParams 배열에 둡니다. 같은 제공자의 메서드와 경로가 같으면 변수 이름이 달라도 중복입니다. operationId는 프로젝트에서 고유합니다.
+- 예시 검사 범위는 필드 목록, 필드별 자료형, string·boolean·number·integer·null, object의 properties와 required, array의 items, nullable, enum, 최소·최대 길이와 숫자 범위입니다. 전문 형식이나 도메인 규칙은 확장 검사로 보완합니다.
+- entity의 stored 목록을 기준으로 creatable·readable이 부분집합인지 검사합니다. 흐름의 시작점에서 모든 단계에 도달할 수 있고 각 단계에서 종료점으로 갈 수 있어야 합니다. 예를 들어 `start: open`, `transitions: {open: [done], done: []}`은 nodes의 open과 done을 연결합니다.
 - View의 actions는 동작 ID별 맵입니다. handoff 검사의 documents에 담당 화면을 명시합니다. 각 동작을 수행할 요소에 `data-doc-action="동작ID"`를 붙입니다. 단일 동작의 기존 공통 화면은 .sample 안의 링크 또는 버튼 클릭도 인식합니다. docs.yaml의 widths마다 실제 클릭이 있어야 하고, 결과 상태는 프로젝트 검사에서 따로 단언합니다.

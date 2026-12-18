@@ -28,7 +28,9 @@ function reviewerKey(location) {
   return key.export({ type: 'spki', format: 'pem' })
 }
 function verifyReview(publicKey, message, file) {
-  const { signature, reason } = JSON.parse(read(file))
+  return verifySignature(publicKey, message, JSON.parse(read(file)))
+}
+function verifySignature(publicKey, message, { signature, reason }) {
   ok(
     publicKey &&
       typeof reason === 'string' &&
@@ -47,4 +49,4 @@ function verifyReview(publicKey, message, file) {
   )
   return { reason, signature }
 }
-module.exports = { reviewerKey, verifyReview }
+module.exports = { reviewerKey, verifyReview, verifySignature }

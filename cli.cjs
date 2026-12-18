@@ -42,6 +42,7 @@ main()
       location: e.location,
       expected: e.expected,
       actual: e.actual,
+      issues: e.issues,
     }
     if (e.code === 'ENOENT' && !exists('docs.yaml'))
       error.hint = 'docs.yaml이 있는 프로젝트 폴더에서 실행하세요.'

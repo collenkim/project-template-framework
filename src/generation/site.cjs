@@ -22,7 +22,7 @@ function render(m) {
     const d = m.docs[id],
       r = m.registry[id],
       deps = Object.fromEntries(m.graph[id].map((k) => [k, data[k]]))
-    const generated = {},
+    const generated = r.grants ? { grants: r.grants } : {},
       parts = []
     for (const { code } of m.plugins) {
       const result = code.render?.(d, deps, { esc, ui, ok }) || {}
@@ -40,10 +40,29 @@ function render(m) {
       }
     }
     data[id] = { ...d, generated }
-    const tasks = Object.values(m.conditions).filter((t) =>
-      t.refs.some((x) => x.split('#')[0] === id),
+    const tasks = Object.values(m.conditions).filter(
+      (t) =>
+        t.refs.some((x) => x.split('#')[0] === id) ||
+        m.c.tasks?.some((item) => item.id === t.task && [item.flow, item.scenario].includes(id)),
     )
     const content =
+      (m.c.profile
+        ? '<article><p>' +
+          esc(d.domain) +
+          ' · 담당 ' +
+          esc(d.owner) +
+          '</p><p>' +
+          esc(d.purpose) +
+          '</p>' +
+          Object.entries(d.sections || {})
+            .map(
+              ([name, value]) =>
+                '<h2>' + esc(name) + '</h2><p>' + esc(value).replace(/\r?\n/g, '<br>') + '</p>',
+            )
+            .join('') +
+          (r.grants ? '<h2>역할과 사용자별 최종 권한</h2>' + pre(r.grants) : '') +
+          '</article>'
+        : '') +
       parts.join('') +
       (d.body
         ? d.body
@@ -212,6 +231,8 @@ function report(dir, title, obj, back) {
     status: '판정',
     rows: '검사와 실행 근거',
     conditions: '조건별 실행 결과',
+    traceability: '업무별 연결·검증 공백',
+    provenance: '검증 범위·원본·승인 지문',
     unmet: '미확인 조건',
     started: '시작',
     ended: '종료',

@@ -1,5 +1,12 @@
 {
-  "version": "1.1.0",
+  "version": "1.2.0",
+  "profiles": {
+    "basic": ["overview", "glossary", "requirement", "policy", "flow", "scenario", "handoff"],
+    "api": ["service", "entity", "api-docs", "policy", "permission", "code", "error", "data-policy", "integration", "scenario", "flow"],
+    "frontend": ["ia", "view", "component", "permission", "api-docs", "flow", "scenario"],
+    "infrastructure": ["architecture", "infrastructure", "environment", "service", "integration", "handoff"],
+    "integrated": ["*"]
+  },
   "kinds": {
     "glossary": [
       "terms"
@@ -44,7 +51,30 @@
     ],
     "handoff": [
       "sections"
-    ]
+    ],
+    "requirement": ["sections"],
+    "permission": ["resources", "permissions", "roles"],
+    "code": ["values"],
+    "error": ["errors"],
+    "integration": ["sections"],
+    "data-policy": ["sections"],
+    "component": ["sections"],
+    "infrastructure": ["components", "connections", "sections"]
+  },
+  "sections": {
+    "overview": ["목표", "범위"],
+    "tech": ["환경", "버전"],
+    "architecture": ["구성", "연결"],
+    "service": ["책임", "소유 데이터"],
+    "environment": ["변수명", "필수 여부"],
+    "ia": ["메뉴", "진입 경로"],
+    "scenario": ["업무", "단계", "조건"],
+    "handoff": ["결과", "인계 경로"],
+    "requirement": ["대상", "범위", "완료 조건"],
+    "integration": ["제공자", "소비자", "계약", "장애 처리"],
+    "data-policy": ["대상", "저장", "보존", "보호"],
+    "component": ["용도", "입력", "동작", "상태"],
+    "infrastructure": ["목적", "범위", "환경"]
   },
   "ruleFields": [
     "start",
