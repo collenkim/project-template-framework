@@ -15,6 +15,8 @@ Git으로 관리하는 설계 문서를 HTML로 만들고, 변경 영향을 확�
 | Linux 설치·검증 | [Linux 가이드](tools/LINUX.md) |
 | 프레임워크 개발·오프라인 배포본 만들기 | [개발 가이드](docs/development.md) |
 
+오프라인 ZIP을 받았다면 압축을 푼 뒤 `bundle`에서 `node verify-install.cjs`를 실행하고 묶음의 README를 따르세요. 소스에서 ZIP을 만들 때는 [개발 가이드](docs/development.md)를 참고하세요.
+
 ## 공동 작성용 프로젝트 만들기
 
 Node.js 24 이상과 의존성 설치를 마치면 다음 명령으로 시작할 수 있습니다.

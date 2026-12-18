@@ -8,7 +8,9 @@ npm test
 npm run bundle
 ```
 
-npm test는 임시 프로젝트와 README의 첫 문서 예시로 실행합니다. 형제 저장소나 실행 중인 업무 서버가 필요하지 않습니다. npm run bundle은 버전이 있는 단일 npm 패키지, 설치 도구, 안내서, 해시 목록을 기본 경로 `artifacts/bundle`에 만듭니다. 이미 있으면 `artifacts/bundle-임의문자`에 새로 만듭니다. 마지막에 출력된 폴더를 설치하기 전에 `bundle`이라는 이름으로 압축하세요. 설치 후 생기는 `.tools`는 배포 대상에서 제외합니다. 프레임워크의 버전은 package.json과 npm-shrinkwrap.json에서 함께 관리합니다.
+npm test는 임시 프로젝트와 README의 첫 문서 예시로 실행합니다. 형제 저장소나 실행 중인 업무 서버가 필요하지 않습니다. 배포본을 만들려면 `npm run bundle`을 실행하세요. 설치된 코드·양식·안내서를 원본과 대조하고 별도 폴더에서 오프라인 설치 검사를 실행합니다. 검사를 통과하면 `artifacts`에 `project-template-framework-버전.zip`과 `.zip.sha256`을 만들고 `artifacts/latest.json`에 묶음 폴더, ZIP 이름과 지문을 기록합니다. 같은 이름의 결과물이 있으면 새 이름을 사용합니다. 생성된 ZIP과 지문을 전달하세요. ZIP에는 `bundle/` 아래에 설치 도구, npm 패키지, 안내서와 파일별 지문만 들어갑니다.
+
+설치 후에는 `files.json`으로 도구와 포함된 YAML 의존성을 대조합니다. 운영체제에 따라 npm이 만드는 `node_modules/.bin` 실행 래퍼는 비교에서 제외합니다. 프레임워크의 버전은 package.json과 npm-shrinkwrap.json에서 함께 관리합니다.
 
 ## 코드 위치
 

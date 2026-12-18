@@ -7,6 +7,8 @@ cp -r /input/bundle ./bundle
 node bundle/verify-install.cjs
 cp -r bundle/.tools/node_modules/project-template-framework source
 cp -r /input/test /input/acceptance source/
+mkdir -p source/tools
+cp bundle/sign-review.cjs bundle/package-files.cjs source/tools/
 cd source
 node --version
 git --version

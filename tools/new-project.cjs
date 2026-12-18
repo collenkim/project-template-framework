@@ -1,7 +1,7 @@
 const fs = require('node:fs'),
   p = require('node:path'),
-  cp = require('node:child_process'),
-  crypto = require('node:crypto')
+  cp = require('node:child_process')
+const { verifyBundle, verifyInstallation } = require('./package-files.cjs')
 const { values, positionals } = require('node:util').parseArgs({
   options: {
     harness: { type: 'boolean' },
@@ -19,18 +19,7 @@ if (!destination || positionals.length > 2 || (kinds && values.profile)) {
 }
 const root = p.resolve(destination),
   tool = p.join(__dirname, '.tools')
-const sums = JSON.parse(fs.readFileSync(p.join(__dirname, 'SHA256.json'), 'utf8'))
-const packages = Object.keys(sums).filter((name) =>
-  /^project-template-framework-\d+\.\d+\.\d+\.tgz$/.test(name),
-)
-if (packages.length !== 1) throw Error('공통 패키지 한 개가 필요합니다.')
-for (const [name, hash] of Object.entries(sums)) {
-  const actual = crypto
-    .createHash('sha256')
-    .update(fs.readFileSync(p.join(__dirname, name)))
-    .digest('hex')
-  if (actual !== hash) throw Error('배포 파일 지문 불일치 · ' + name)
-}
+const tarball = verifyBundle(__dirname)
 const args = [
   'install',
   '--prefix',
@@ -41,14 +30,16 @@ const args = [
   '--no-fund',
   '--cache',
   '.tools/cache',
-  './' + packages[0],
+  './' + tarball,
 ]
 const win = process.platform === 'win32'
 cp.execFileSync(win ? 'cmd.exe' : 'npm', win ? ['/d', '/c', 'npm.cmd ' + args.join(' ')] : args, {
   cwd: __dirname,
   stdio: 'inherit',
 })
-const cli = p.join(tool, 'node_modules', 'project-template-framework', 'cli.cjs')
+const lib = p.join(tool, 'node_modules', 'project-template-framework')
+verifyInstallation(lib, JSON.parse(fs.readFileSync(p.join(__dirname, 'files.json'), 'utf8')))
+const cli = p.join(lib, 'cli.cjs')
 cp.execFileSync(
   process.execPath,
   [
