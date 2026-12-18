@@ -1,12 +1,15 @@
 const { p, cp, ok, uid, now, git, safe, exists } = require('../shared/base.cjs')
 const { targets, impact } = require('../harness/targets.cjs')
+const { conflicts, preview, dependencies } = require('./coordination.cjs')
 const S = require('./store.cjs'),
   merge = require('./merge.cjs')
 function child(dir, cmd, opt = {}) {
   const args = [cmd, ...(opt.action ? [opt.action] : cmd === 'scope' ? ['check'] : [])]
   for (const [k, v] of Object.entries(opt)) {
     if (
-      ['task', 'action', 'isolated', 'requires', 'owner', 'require-approval'].includes(k) ||
+      ['task', 'action', 'isolated', 'exclusive', 'requires', 'owner', 'require-approval'].includes(
+        k,
+      ) ||
       v === undefined
     )
       continue
@@ -48,14 +51,18 @@ function start(opt) {
     base = S.commitOf(pub),
     id = 'T-' + uid(),
     requires = opt.requires?.split(',') || []
-  for (const r of requires)
-    ok(!['CANCELLED', 'ARCHIVED'].includes(S.load(r).state), 'DEPENDENCY', r, '유효한 작업', '취소')
   ok(new Set(requires).size === requires.length, 'DEPENDENCY', id, '중복 없는 선행 작업', requires)
+  const all = S.list()
+  const plan = preview(opt, all)
+  const { unavailable } = dependencies({ requires }, all)
+  ok(!unavailable.length, 'DEPENDENCY', id, '유효한 선행 작업', unavailable)
+  const blocked = plan.peers.filter((p) => p.collision && (opt.exclusive || p.exclusive))
+  ok(!blocked.length, 'CONFLICT', id, '보호 범위와 겹치지 않는 작업', blocked)
   const path = S.tree(id, base)
   try {
     const { context, task, targets: selected, contexts } = child(path, 'task', opt)
     const { file } = context
-    return S.save({
+    const record = {
       id,
       path,
       base,
@@ -74,43 +81,18 @@ function start(opt) {
       owner: opt.owner,
       publishKey,
       project: context.project,
-    })
+      exclusive: opt.exclusive,
+    }
+    const graph = conflicts(record, all)
+    return { ...S.save(record), graph }
   } catch (e) {
     S.removeTree(path, base)
     throw e
   }
 }
-function conflicts(t, all) {
-  const other = all.filter((u) => !S.terminal(u) && u.id !== t.id)
-  const fields = targets(t)
-  const scope = new Set([
-    ...fields.map((x) => x.doc),
-    ...t.impact.direct,
-    ...t.impact.indirect,
-    ...t.impact.sources,
-  ])
-  const overlaps = other.flatMap((u) =>
-    fields
-      .filter((x) => targets(u).some((y) => x.doc === y.doc && x.field === y.field))
-      .map((x) => ({ task: u.id, doc: x.doc, field: x.field })),
-  )
-  return {
-    task: t.id,
-    fields: overlaps,
-    dependents: other.filter((u) => u.requires.includes(t.id)).map((u) => u.id),
-    waiting: t.requires.filter((id) => S.load(id).state !== 'PUBLISHED'),
-    overlaps: other
-      .filter(
-        (u) =>
-          overlaps.some((x) => x.task === u.id) ||
-          (t.expectation && u.expectation === t.expectation),
-      )
-      .map((u) => u.id),
-    related: other.filter((u) => targets(u).some((x) => scope.has(x.doc))).map((u) => u.id),
-  }
-}
 function check(t) {
-  const { waiting, overlaps } = conflicts(t, S.list())
+  const { waiting, overlaps, unavailable } = conflicts(t, S.list())
+  ok(!unavailable.length, 'DEPENDENCY', t.id, '중단된 선행 작업 재검토', unavailable)
   ok(!waiting.length, 'DEPENDENCY', t.id, '선행 게시 완료', waiting)
   for (const id of t.requires) {
     const dep = S.load(id),
@@ -230,6 +212,7 @@ function execute(t, cmd, opt) {
   if (action === 'status' || action === 'resume') {
     const info = S.brief(t)
     if (!S.terminal(t)) {
+      info.graph = conflicts(t, S.list())
       info.local = child(t.path, 'task', { action: 'status' })
       const transfer = t.transfers?.at(-1)
       if (transfer) info.changedSinceTransfer = transfer.digest !== info.local.scope?.digest
@@ -345,20 +328,26 @@ function run(cmd, opt) {
       : S.list().map(S.brief)
   if (cmd === 'conflicts') {
     const all = S.list()
+    if (opt.doc) return preview(opt, all)
     return all.filter((t) => !S.terminal(t)).map((t) => conflicts(t, all))
   }
-  return S.locked(opt.task, () => {
-    const t = S.load(opt.task)
-    try {
-      if (!['status', 'resume'].includes(opt.action)) delete t.error
-      return execute(t, cmd, opt)
-    } catch (e) {
-      if (e.code !== 'OWNER' && !S.terminal(t) && !['status', 'resume'].includes(opt.action)) {
-        t.error = { code: e.code, message: e.message, location: e.location }
-        S.save(t)
+  const runTask = () =>
+    S.locked(opt.task, () => {
+      const t = S.load(opt.task)
+      try {
+        if (!['status', 'resume'].includes(opt.action)) delete t.error
+        return execute(t, cmd, opt)
+      } catch (e) {
+        if (e.code !== 'OWNER' && !S.terminal(t) && !['status', 'resume'].includes(opt.action)) {
+          t.error = { code: e.code, message: e.message, location: e.location }
+          S.save(t)
+        }
+        throw e
       }
-      throw e
-    }
-  })
+    })
+  // 충돌 대조와 작업 종료 사이에 다른 사용자가 겹친 범위를 등록할 수 없게 한다.
+  if (cmd === 'publish' || ['archive', 'cancel'].includes(opt.action))
+    return S.locked('registry', runTask)
+  return runTask()
 }
 module.exports = { run, conflicts }

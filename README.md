@@ -106,6 +106,8 @@ node cli.cjs init ../team-docs --kinds glossary,policy --harness
 
 ## 두 작업을 병행하고 게시 후 정리하기
 
+1.14.0부터 같은 프로젝트에서 `project-docs conflicts --doc P --field rule.days`로 편집할 범위를 먼저 대조할 수 있습니다. 작업 종료까지 중복 등록을 막으려면 `task start --isolated`에 `--exclusive`를 붙입니다. [충돌 조회와 범위 보호](docs/parallel.md#충돌-조회와-범위-보호)에서 적용 범위와 인계 방법을 확인하세요.
+
 1.5.0에서는 `task start --isolated`로 작업별 편집 폴더를 만듭니다. **반환된 path 안에서만 편집**하고 명령은 원래 프로젝트에서 실행하세요. `task list`로 미완료 작업을 찾고, `dashboard`로 현황을 저장합니다. 최종 게시는 별도 명령입니다. 게시가 성공해도 현재 브랜치와 편집 중인 파일은 그대로 유지됩니다.
 
 게시 후 기본적으로 현재판과 직전판을 보존합니다. `project-docs storage`로 용량을, `project-docs cleanup --preview`로 정리 대상과 보호 이유를 확인합니다. [두 작업을 순서대로 게시하는 방법과 보관 기준](docs/parallel.md)을 참고하세요.

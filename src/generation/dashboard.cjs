@@ -43,6 +43,24 @@ const delta = (fields) =>
 function command(value) {
   return `<div class="cmd"><code>${e(value)}</code><button type="button" data-copy>복사</button></div>`
 }
+function peers(graph, collision) {
+  if (!graph) return ''
+  return graph.peers
+    .filter((p) => p.collision === collision)
+    .map((p) => {
+      const reasons = [
+        ...p.fields,
+        p.expectation,
+        !p.collision && p.documents.length && '관련 문서 ' + p.documents.join(', '),
+        p.consumers.length && '두 작업의 영향을 받는 문서 ' + p.consumers.join(', '),
+      ].filter(Boolean)
+      return detail(
+        p.collision ? '충돌 작업' : '관련 작업',
+        [p.owner || '미지정', p.task, ...reasons].join(' · '),
+      )
+    })
+    .join('')
+}
 function task(row) {
   const fields = (row.targets || [row]).map((t) => t.doc + '#' + t.field)
   const g = row.graph,
@@ -54,12 +72,16 @@ function task(row) {
  <span class="by">${e(owner)}</span><span><span class="pill ${e(label)}">${e(stages[label] || label)}</span>${row.idle ? '<small>장기 미완료</small>' : ''}</span><span class="when">${date(row.updated)}</span>${icon('arrow')}</summary>
  <div class="body">${row.next ? `<b>${e(row.next)}</b>${command(row.command)}` : ''}
  <dl>${detail('작업 ID', row.task)}${detail('작업 경로', row.path)}${detail('범위', fields.join(' · '))}
+ ${peers(g, true)}
+ ${row.expectation ? detail('기대값 파일', row.expectation) : ''}
+ ${row.exclusive ? detail('범위 보호', '작업 종료까지 중복 등록 차단') : ''}
  ${proof ? detail('검증 상태', proof.current + ' · ' + proof.reason) + detail('변경 파일', proof.changed?.join(', ')) + detail('미수정 필드', proof.unchanged?.map((x) => x.doc + '#' + x.field).join(', ')) : ''}
  ${delta(row.prepared?.delta)}
  ${row.artifact ? detail('후보', row.prepared?.artifact || row.artifact) : ''}
  ${row.verification ? detail('검증 실행', row.prepared?.verification || row.verification) : ''}
- ${g?.overlaps.length ? detail('충돌 작업', g.overlaps.join(', ')) + detail('겹친 범위', g.fields.map((x) => x.doc + '#' + x.field).join(', ') || '기대값 파일') : ''}
- ${g?.waiting.length ? detail('선행 대기', g.waiting.join(', ')) : ''}
+ ${peers(g, false)}
+ ${g?.unavailable.map((u) => detail('선행 중단', [u.owner || '미지정', u.task, u.state === 'CANCELLED' ? '취소' : '보관'].join(' · '))).join('') || ''}
+ ${g?.waiting.length && !g.unavailable.length ? detail('선행 대기', g.waiting.join(', ')) : ''}
  ${g?.dependents.length ? detail('후속 작업', g.dependents.join(', ')) : ''}
  ${row.recheck ? detail('기준 변경', '현재 게시 기준에서 통합 검증 필요') : ''}
  ${row.error ? detail('최근 오류', row.error.message) : ''}

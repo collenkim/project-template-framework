@@ -17,13 +17,13 @@ const definitions = {
   upgrade: 'apply rollback',
   'adopt-local': 'tool',
   context: 'doc',
-  task: 'doc field request artifact approval expectation require-approval isolated requires reason idle-days also owner to preview apply',
+  task: 'doc field request artifact approval expectation require-approval isolated exclusive requires reason idle-days also owner to preview apply',
   scope: '',
   feedback: '',
   handoff: '',
 }
 Object.assign(definitions, {
-  conflicts: '',
+  conflicts: 'doc field also expectation',
   storage: '',
   cleanup: 'preview apply',
   compact: 'preview apply',
@@ -54,7 +54,7 @@ const groups = [
     [
       [
         'task',
-        'start --isolated --doc 문서ID --field 필드 --request 요청 [--also 문서ID#필드,...] [--requires 작업ID,...] [--owner 담당자] [--require-approval]',
+        'start --isolated --doc 문서ID --field 필드 --request 요청 [--also 문서ID#필드,...] [--expectation 파일] [--exclusive] [--requires 작업ID,...] [--owner 담당자] [--require-approval]',
         '별도 Git 작업 트리 생성',
       ],
       ['task', 'transfer --task 작업ID --to 담당자 --reason 인계사유', '작업 담당자 변경'],
@@ -74,7 +74,11 @@ const groups = [
         '--task 작업ID --target local [--reason 변경사유 | --approval 승인.json]',
         '선택한 작업 게시',
       ],
-      ['conflicts', '', '작업 간 충돌과 선행 관계'],
+      [
+        'conflicts',
+        '[--doc 문서ID --field 필드 [--also 문서ID#필드,...] [--expectation 파일]]',
+        '등록된 작업 간 충돌과 선행 관계 또는 시작 전 범위 대조',
+      ],
       ['dashboard', '', '문서 검증·승인 대기·작업·충돌·저장 공간 대조 및 관리 화면 갱신'],
       ['history', '', '게시 이력'],
       ['decisions', '[--published]', '결정 기록'],
@@ -185,6 +189,7 @@ function parse(args) {
     'apply',
     'harness',
     'isolated',
+    'exclusive',
     'require-approval',
     'signed-cases',
   ])
@@ -220,6 +225,8 @@ function parse(args) {
       '작업 누락 또는 별도 사유',
     )
   if (cmd === 'scope') ok(action === 'check', 'ARGUMENT', cmd, 'check', action)
+  if (cmd === 'conflicts' && Object.keys(opt).length)
+    ok(opt.doc && opt.field, 'ARGUMENT', cmd, '--doc 문서ID --field 필드', rest)
   if (cmd === 'task') {
     const choices = {
       start: ['doc', 'field', 'request'],
@@ -247,7 +254,8 @@ function parse(args) {
             (action === 'sync' && ['preview', 'apply'].includes(k)) ||
             (action === 'start' &&
               (['expectation', 'also', 'isolated'].includes(k) ||
-                (['requires', 'owner', 'require-approval'].includes(k) && opt.isolated))) ||
+                (['requires', 'owner', 'require-approval', 'exclusive'].includes(k) &&
+                  opt.isolated))) ||
             (k === 'task' && !['start', 'list'].includes(action)),
         ),
       'ARGUMENT',

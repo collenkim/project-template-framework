@@ -186,7 +186,7 @@ function exercise() {
   assert.equal(run('check-local').status, 'PASS')
   assert.equal(snapshot('done').미완료.length, 0)
   // 화면 필터와 범위 충돌 확인용 가상 작업. 게시 원본은 그대로 둔다.
-  const one = start('editor', 'G-LOAN', 'title', '도서관 용어집 제목 정리')
+  const one = start('editor', 'G-LOAN', 'title', '도서관 용어집 제목 정리', '--exclusive')
   const dest = file(one.path, files[1])
   write(dest, { ...json(dest), title: '도서관 이용 용어' })
   finish(one)
@@ -231,12 +231,19 @@ async function browser() {
     await count(1)
     await q('summary:visible').click()
     assert.match(await q('.body:visible').innerText(), /도서관 용어 → 도서관 이용 용어/)
+    assert.match(await q('.body:visible').innerText(), /작업 종료까지 중복 등록 차단/)
     await q('[data-filter=conflict]').click()
     await count(2)
     await q('#owner').selectOption('editor')
     await count(1)
     await q('summary:visible').click()
     assert.match(await q('.body:visible').innerText(), /충돌 작업/)
+    assert.match(
+      await q('.body:visible').innerText(),
+      /reviewer · T-\d+-[a-f0-9]+ · POL-LOAN#title/,
+    )
+    assert.match(await q('.body:visible').innerText(), /관련 작업/)
+    await b.shot(p.join(trial, 'conflict.png'))
     await q('#reset').click()
     await q('input').fill('반납')
     await count(1)

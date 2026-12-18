@@ -1,7 +1,7 @@
 const { exists, git, ok, safe, now, sha, write } = require('../shared/base.cjs')
 const S = require('../tasks/store.cjs')
 const workflow = require('../harness/workflow.cjs')
-const { conflicts } = require('../tasks/manage.cjs')
+const { conflicts } = require('../tasks/coordination.cjs')
 const { model } = require('../project/model.cjs')
 const { verified } = require('../verification/runner.cjs')
 const { candidate, inspect } = require('../generation/site.cjs')
@@ -73,6 +73,11 @@ function describe(t, all, old, recovery, integrity) {
   if (recovery.length || integrity.status === 'FAIL') {
     stage = 'blocked'
     next = '게시 경로와 복구 기록을 확인하세요.'
+    command = 'task status'
+  } else if (graph.unavailable.length) {
+    stage = 'blocked'
+    next =
+      '취소되거나 보관된 선행 작업이 있습니다. 변경을 보존하고 선행 관계를 다시 지정해 시작하세요.'
     command = 'task status'
   } else if (graph.overlaps.length) {
     stage = 'conflict'

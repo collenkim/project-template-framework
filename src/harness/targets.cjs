@@ -1,18 +1,18 @@
 const { ok, git, read, parse, safe, sha } = require('../shared/base.cjs')
 const { context } = require('./context.cjs')
+const { validId } = require('../project/model.cjs')
 
 function targets(t) {
   return (
     t.targets || [{ doc: t.doc || t.context.id, file: t.file || t.context.file, field: t.field }]
   )
 }
-function selection(m, opt) {
+function requested(opt) {
   const pairs = [
     [opt.doc, opt.field],
     ...(opt.also ? opt.also.split(',').map((s) => s.split('#')) : []),
   ]
   const seen = new Set(),
-    contexts = new Map(),
     selected = []
   for (const pair of pairs) {
     const [doc, field] = pair
@@ -24,20 +24,27 @@ function selection(m, opt) {
       '중복 없는 문서ID#필드',
       pair,
     )
+    ok(validId(doc), 'DOCUMENT', '--doc', '유효한 문서 ID', doc)
     seen.add(key)
-    if (!contexts.has(doc)) contexts.set(doc, context(m, doc))
-    const { file } = contexts.get(doc)
     const parts = field.split('.')
     ok(
       !['id', 'kind', 'status', 'refs', 'file'].includes(parts[0]) &&
         parts.every((k) => k && !['__proto__', 'constructor', 'prototype'].includes(k)),
       'FIELD',
-      file,
+      key,
       '업무 필드',
       field,
     )
-    selected.push({ doc, field, file })
+    selected.push({ doc, field })
   }
+  return selected
+}
+function selection(m, opt) {
+  const contexts = new Map()
+  const selected = requested(opt).map(({ doc, field }) => {
+    if (!contexts.has(doc)) contexts.set(doc, context(m, doc))
+    return { doc, field, file: contexts.get(doc).file }
+  })
   const files = [...new Set(selected.map((t) => t.file))]
   ok(
     !git('status', '--porcelain', '--', ...files),
@@ -86,4 +93,4 @@ function impact(contexts) {
     ]),
   )
 }
-module.exports = { targets, selection, masked, impact, values }
+module.exports = { targets, requested, selection, masked, impact, values }

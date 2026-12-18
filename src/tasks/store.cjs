@@ -99,6 +99,8 @@ function brief(t) {
     doc: t.doc,
     field: t.field,
     targets: t.targets,
+    expectation: t.expectation,
+    exclusive: t.exclusive,
     owner: t.owner,
     requiresApproval: !!t.publishKey || !!t.requiresApproval,
     transfers: t.transfers,

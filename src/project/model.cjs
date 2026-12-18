@@ -376,4 +376,4 @@ function model() {
   }
   return result
 }
-module.exports = { model, inputs, catalog }
+module.exports = { model, inputs, catalog, validId: valid }

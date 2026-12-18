@@ -78,6 +78,17 @@ test('H03 기대값만 바꿀 때 차단, 실패 근거·독립 서명과 지문
   ok('lock')
   ok('approve-cases', '--reason', '초기 조건')
   commit()
+  const reserved = start('--isolated', '--exclusive', '--expectation', expected)
+  const other = ['--doc', 'G', '--field', 'title', '--expectation', expected]
+  const plan = ok('conflicts', ...other)
+  assert.deepEqual(plan.protectedBy, [reserved.task])
+  assert.deepEqual(plan.fields, [])
+  assert.equal(plan.peers[0].expectation, expected)
+  assert.equal(
+    bad('task', 'start', '--isolated', '--request', '용어 변경', ...other).code,
+    'CONFLICT',
+  )
+  ok('task', 'cancel', '--task', reserved.task)
   start('--expectation', expected)
   change(4)
   write(expected, { days: 4 })
