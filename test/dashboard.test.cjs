@@ -23,9 +23,11 @@ test('게시 대기 작업의 원본을 다시 대조하고 변경 시 게시 �
   ok('task', 'finish', '--task', a.task, '--artifact', id)
   const snap = () => ok('dashboard').미완료[0]
   assert.equal(snap().stage, 'ready')
+  assert.equal(JSON.parse(read('review/report.json')).검증현황.counts.approval, 1)
   edit(12)
   const row = snap()
   assert.equal(row.stage, 'blocked')
+  assert.equal(JSON.parse(read('review/report.json')).검증현황.counts.approval, 0)
   assert.notEqual(row.proof.current, 'PASS')
   assert.doesNotMatch(row.command, /publish/)
   assert.equal(JSON.parse(read(source)).rule.days, 7)
@@ -66,4 +68,56 @@ test('작업 충돌과 선행 관계를 구분하고 요청문을 게시물에 �
   assert.equal(invalid.게시파일.status, 'FAIL')
   assert.ok(invalid.미완료.every((r) => r.stage === 'blocked'))
   assert.equal(read('dist/local/index.html'), '손상')
+})
+test('검증 현황은 문서·결정과 실행 범위를 분리하고 원본과 증거가 바뀌면 통과를 취소한다', (t) => {
+  const { ok, bad, write, read, change, commit } = setup(t)
+  const draft = {
+    kind: 'policy',
+    title: '<img onerror="bad">',
+    owner: 'editor',
+    rule: { days: 3 },
+    refs: [],
+  }
+  write('src/policy/draft.json', { ...draft, id: 'Draft', status: 'draft' })
+  write('src/policy/review.json', { ...draft, id: 'Waiting', status: 'in_review' })
+  write('decisions/open.json', {
+    id: 'Open',
+    status: 'pending',
+    reason: '근거 검토',
+    related: ['P'],
+  })
+  commit()
+  const view = () => JSON.parse(read('review/report.json')).검증현황
+  const dashboard = () => ok('dashboard').검증현황
+  const first = dashboard()
+  assert.equal(first.status, 'NOT_RUN')
+  assert.equal(first.counts.draft, 1)
+  assert.equal(first.counts.link, 2)
+  assert.equal(first.counts.approval, 2)
+  assert.equal(first.counts.verify, ok('validate').checks.length)
+  assert.match(read('review/index.html'), /active\/index.html/)
+  assert.match(read('review/index.html'), /&lt;img/)
+  assert.doesNotMatch(read('review/index.html'), /<img onerror/)
+  const id = ok('build').id
+  assert.equal(view().status, 'NOT_RUN')
+  const full = ok('verify', '--artifact', id, '--fresh')
+  assert.equal(view().status, 'PASS')
+  assert.equal(view().counts.verify, 0)
+  assert.equal(dashboard().run, full.run)
+  const part = ok('verify', '--artifact', id, '--scenario', 'structure', '--fresh')
+  const latest = dashboard()
+  assert.equal(latest.run, part.run)
+  assert.equal(latest.partial, true)
+  assert.ok(latest.counts.verify > 0)
+  assert.match(read('review/index.html'), /부분 검증/)
+  change(8)
+  assert.equal(bad('verify', '--artifact', id, '--fresh').code, 'STALE')
+  assert.equal(view().status, 'STALE')
+  assert.equal(dashboard().status, 'STALE')
+  assert.equal(view().counts.pass, 0)
+  change(7)
+  assert.equal(dashboard().run, part.run)
+  write('history/' + part.run + '/report.json', {})
+  assert.equal(dashboard().status, 'STALE')
+  assert.equal(view().counts.pass, 0)
 })

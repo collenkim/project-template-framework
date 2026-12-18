@@ -3,6 +3,7 @@ const { model } = require('../project/model.cjs')
 const { build, candidate, report } = require('../generation/site.cjs')
 const { impact, baseline } = require('../generation/impact.cjs')
 const { verify, verified } = require('../verification/runner.cjs')
+const { refresh } = require('../storage/review.cjs')
 function current(id) {
   try {
     const m = model(),
@@ -28,7 +29,19 @@ module.exports = async (cmd, opt) => {
     if (r.status !== 'PASS') process.exitCode = 1
     return r
   }
-  const m = model()
+  let m
+  try {
+    m = model()
+  } catch (error) {
+    if (cmd === 'build' || cmd === 'verify') {
+      try {
+        refresh(require('../project/setup.cjs').config(), { error })
+      } catch {
+        /* 원본 오류 우선 */
+      }
+    }
+    throw error
+  }
   if (cmd === 'validate')
     return {
       status: 'PASS',
@@ -42,7 +55,25 @@ module.exports = async (cmd, opt) => {
   if (cmd === 'verify') {
     const unlock = require('../storage/cleanup.cjs').guard(false)
     try {
-      return await verify(m, opt)
+      let result
+      try {
+        result = await verify(m, opt)
+      } catch (error) {
+        // 후보 검사에서 실행 기록을 남기기 전에 중단해도 이전 통과 화면을 재검토한다.
+        try {
+          refresh(m.c, { m, artifact: opt.artifact })
+        } catch {
+          /* 검증 오류 우선 */
+        }
+        throw error
+      }
+      refresh(m.c, {
+        m,
+        artifact: result.artifact,
+        run: result.run,
+        task: require('../harness/workflow.cjs').load()?.id,
+      })
+      return result
     } finally {
       unlock()
     }
@@ -71,26 +102,7 @@ module.exports = async (cmd, opt) => {
         { 안내: '프로젝트 루트에서 project-docs dashboard를 실행하세요.' },
         '../index.html',
       )
-    report(
-      'review',
-      '업무·결정·검사 관리',
-      {
-        project: m.c.project,
-        artifact: out.id,
-        작업: task?.id,
-        업무: m.c.tasks,
-        업무연결: m.traceability,
-        작성주의: m.warnings,
-        조건: m.conditions,
-        결정: m.pending,
-        등록: m.registry,
-        검사: m.checks,
-        수동검토: Object.values(m.docs)
-          .filter((d) => d.body || d.description)
-          .map((d) => d.file + ' 본문 의미'),
-      },
-      '../' + out.dir + '/site/index.html',
-    )
+    refresh(m.c, { m, artifact: out.id, task: task?.id })
     return out
   }
   if (cmd === 'preview') {

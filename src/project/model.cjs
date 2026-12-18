@@ -25,6 +25,46 @@ function inputs() {
   ]
   return Object.fromEntries(list.sort().map((f) => [f, sha(fs.readFileSync(safe(f)))]))
 }
+function catalog(c, paths = inputs()) {
+  const docs = {},
+    pending = {}
+  for (const f of Object.keys(paths)) {
+    if (!/^(src|decisions)\//.test(f) || /(\.form|\.gitkeep)$/.test(f)) continue
+    ok(/\.(json|ya?ml|md)$/.test(f), 'INPUT', f, '등록 형식', f)
+    const d = parse(read(f), f),
+      id = d?.id
+    ok(
+      !Object.hasOwn(d, 'generated') && !Object.hasOwn(d, 'file'),
+      'RESERVED',
+      f,
+      '생성 전용 값 제외',
+      id,
+    )
+    ok(valid(id) && !docs[id] && !pending[id], 'ID', f, '고유 문서 ID', id)
+    if (f.startsWith('decisions/')) {
+      ok(
+        d.related?.length &&
+          ((d.status === 'pending' && d.reason) || (d.status === 'adopted' && d.basis)),
+        'DECISION',
+        f,
+        '상태와 근거',
+        d.status,
+      )
+      pending[id] = { ...d, file: f }
+      continue
+    }
+    ok(c.kinds.includes(d.kind), 'INACTIVE', f, c.kinds, d.kind)
+    ok(
+      ['approved', 'draft', 'in_review', 'rejected'].includes(d.status) && Array.isArray(d.refs),
+      'COMMON',
+      f,
+      '제목·상태·참조',
+      id,
+    )
+    docs[id] = { ...d, file: f }
+  }
+  return { docs, pending }
+}
 function model() {
   const c = config(),
     l = lock(c),
@@ -40,8 +80,6 @@ function model() {
   require('../storage/inventory.cjs').policy(c)
   const schemas = { ...require('../../schema.json').kinds },
     plugins = [],
-    docs = {},
-    pending = {},
     checks = {},
     outputs = {}
   const addCheck = (id, kind, after = [], extra = {}) => {
@@ -105,41 +143,7 @@ function model() {
     'CHECK_CYCLE',
   )
   for (const k of c.kinds) ok(Object.hasOwn(schemas, k), 'KIND', 'docs.yaml', '등록된 유형', k)
-  for (const f of Object.keys(paths)) {
-    if (!/^(src|decisions)\//.test(f) || /(\.form|\.gitkeep)$/.test(f)) continue
-    ok(/\.(json|ya?ml|md)$/.test(f), 'INPUT', f, '등록 형식', f)
-    const d = parse(read(f), f),
-      id = d?.id
-    ok(
-      !Object.hasOwn(d, 'generated') && !Object.hasOwn(d, 'file'),
-      'RESERVED',
-      f,
-      '생성 전용 값 제외',
-      id,
-    )
-    ok(valid(id) && !docs[id] && !pending[id], 'ID', f, '고유 문서 ID', id)
-    if (f.startsWith('decisions/')) {
-      ok(
-        d.related?.length &&
-          ((d.status === 'pending' && d.reason) || (d.status === 'adopted' && d.basis)),
-        'DECISION',
-        f,
-        '상태와 근거',
-        d.status,
-      )
-      pending[id] = { ...d, file: f }
-      continue
-    }
-    ok(c.kinds.includes(d.kind), 'INACTIVE', f, c.kinds, d.kind)
-    ok(
-      ['approved', 'draft', 'in_review', 'rejected'].includes(d.status) && Array.isArray(d.refs),
-      'COMMON',
-      f,
-      '제목·상태·참조',
-      id,
-    )
-    docs[id] = { ...d, file: f }
-  }
+  const { docs, pending } = catalog(c, paths)
   const warnings = require('./quality.cjs').review(c, docs, l.template.version)
   const approved = Object.fromEntries(
     Object.entries(docs).filter(([, d]) => d.status === 'approved'),
@@ -334,7 +338,7 @@ function model() {
       '누락',
     )
   }
-  const conditions = require('./conditions.cjs').validate(c, approved, target)
+  const conditions = require('./conditions.cjs').validate(c, approved, target, checks, active)
   const result = {
     warnings,
     c,
@@ -342,6 +346,7 @@ function model() {
     hash,
     paths,
     docs: approved,
+    drafts: Object.values(docs).filter((d) => d.status !== 'approved'),
     graph,
     nav,
     registry,
@@ -354,6 +359,21 @@ function model() {
     active,
   }
   result.traceability = require('./traceability.cjs').summary(result)
+  if (c.profile) {
+    for (const d of Object.values(approved)) {
+      if (d.kind !== 'requirement' || result.traceability.targets[d.id].length) continue
+      const expected = '해당 요구사항을 검증하는 조건의 refs 또는 trace.requirement'
+      if (c.tasks?.length)
+        ok(
+          result.traceability.documents[d.id] !== 'UNLINKED',
+          'UNLINKED_REQUIREMENT',
+          d.file,
+          expected,
+          d.id,
+        )
+      warnings.push({ code: 'REQUIREMENT_UNTESTED', location: d.file + '#' + d.id, expected })
+    }
+  }
   return result
 }
-module.exports = { model, inputs }
+module.exports = { model, inputs, catalog }

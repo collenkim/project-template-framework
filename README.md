@@ -27,6 +27,10 @@ node cli.cjs init ../team-docs --profile integrated
 
 검증 기준 변경에 독립 검토자 서명이 필요하면 초기화 시 [검토자 공개키를 설정하고 `--signed-cases`](docs/operations.md#검증-기준에-검토자-서명-적용하기)를 추가합니다.
 
+1.12.0부터 조건의 [trace로 요구사항부터 화면 동작까지 연결](docs/authoring.md#조건별-설계-연결)할 수 있습니다. `project-docs validate`의 `traceability.uncovered`에서 직접 검사 근거가 없는 항목을 확인하고, 검증 후에는 `history/실행ID/report.json`의 `traceability.traces`에서 조건별 사례와 실행 증거를 확인합니다.
+
+1.13.0부터 `project-docs dashboard` 실행 후 [검증 현황](docs/usage.md#검증-현황) 화면인 `review/index.html`을 열면 미작성·미연결·미검증·승인 대기를 담당자별로 확인할 수 있습니다. 원본 파일과 검증 사례를 보고 작업을 이어가려면 항목을 선택하세요.
+
 ## 빠른 시작
 
 ### 1. 준비하기

@@ -1,6 +1,7 @@
 const { ok, sha, read, safe, exists, json } = require('../shared/base.cjs')
 const { isDeepStrictEqual } = require('node:util')
 const { text } = require('./quality.cjs')
+const { conditionRefs, validateTrace } = require('./design.cjs')
 const valid = (s) =>
   typeof s === 'string' && /^[A-Za-z][\w-]*$/.test(s) && !Object.hasOwn(Object.prototype, s)
 const map = (v) => v && typeof v === 'object' && !Array.isArray(v)
@@ -35,8 +36,9 @@ function index(c) {
       steps.add(s.id)
       for (const x of s.conditions) {
         const location = [t.id, s.id, x?.id].join('/')
+        const refs = conditionRefs(x, location)
         ok(
-          valid(x?.id) && !names.has(x.id) && list(x.refs, text) && list(x.cases, valid),
+          valid(x?.id) && !names.has(x.id) && list(x.cases, valid),
           'CONDITION',
           location,
           '업무 내 고유 조건과 중복 없는 근거·사례',
@@ -65,7 +67,14 @@ function index(c) {
             x.cases,
             Object.keys(x.expected || {}),
           )
-        all.push({ ...x, task: t.id, step: s.id, location, level: x.level ?? 'contract' })
+        all.push({
+          ...x,
+          refs,
+          task: t.id,
+          step: s.id,
+          location,
+          level: x.level ?? 'contract',
+        })
       }
     }
   }
@@ -73,11 +82,37 @@ function index(c) {
   return Object.fromEntries(all.map((x) => [counts.get(x.id) === 1 ? x.id : x.location, x]))
 }
 
-function validate(c, docs, target) {
+function validate(c, docs, target, checks, active) {
   const conditions = index(c)
   const scenarios = new Set()
-  for (const x of Object.values(conditions))
+  const tasks = new Map((c.tasks || []).map((t) => [t.id, t]))
+  for (const x of Object.values(conditions)) {
+    const checker = checks[x.check]
     for (const to of x.refs) target({ to }, 'docs.yaml#' + x.location)
+    validateTrace(x, tasks.get(x.task), docs, target)
+    if ((c.profile || x.trace) && x.applicability !== 'excluded') {
+      ok(
+        checker && active(x.check) && checker.script !== 'builtin',
+        'CONDITION_CHECK',
+        'docs.yaml#' + x.location,
+        '조건을 확인할 활성 확장 검사',
+        x.check,
+      )
+      if (x.level === 'screen') {
+        const views = x.refs.map((to) => to.split('#')[0]).filter((id) => docs[id]?.kind === 'view')
+        ok(
+          checker.handoff &&
+            views.length &&
+            Array.isArray(checker.documents) &&
+            views.every((id) => checker.documents.includes(id)),
+          'TRACE_SCREEN',
+          'docs.yaml#' + x.location,
+          '근거 화면을 담당하는 인계 검사',
+          x.check,
+        )
+      }
+    }
+  }
   for (const t of c.tasks ?? []) {
     if (!c.profile && t.scenario === undefined && t.flow === undefined && t.branches === undefined)
       continue
@@ -159,6 +194,7 @@ function requirements(c) {
         condition: x.id,
         cases: [...x.cases].sort(),
         refs: [...x.refs].sort(),
+        ...(x.trace ? { trace: x.trace } : {}),
         check: x.check ?? null,
         checker: checks.get(x.check) ?? null,
         expected: x.expected ?? null,

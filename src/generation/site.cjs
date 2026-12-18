@@ -274,24 +274,13 @@ function report(dir, title, obj, back) {
       .map((k) => '<a href="#s-' + esc(k) + '">' + esc(names[k] || k) + '</a>')
       .join('') +
     '</article>'
-  const links =
-    dir === 'review'
-      ? (obj.작업
-          ? '<nav><a href="tasks/' + esc(obj.작업) + '/index.html">작업 인계</a></nav>'
-          : '') +
-        (exists('review/active/index.html')
-          ? '<nav><a href="active/index.html">병행 작업과 보관</a></nav>'
-          : '') +
-        '<nav><a href="impact/index.html">변경 영향</a><a href="../history/">검증·인계 기록</a></nav>'
-      : ''
   write(dir + '/report.json', obj)
   write(
     dir + '/index.html',
     page(
       obj.project || '관리',
       title,
-      links +
-        heading +
+      heading +
         '<p>실행 당시 스냅샷 · 현재 상태는 project-docs status --artifact ' +
         esc(obj.artifact || '후보ID') +
         ' 로 재확인</p>' +

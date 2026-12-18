@@ -277,8 +277,8 @@ function review(c, docs, templateVersion) {
   }
   if (issues.length) {
     const first = issues[0]
-    throw Object.assign(new Error(first.location + ' · ' + first.expected), first, { issues })
+    throw Object.assign(new Error(first.location + ' · ' + first.expected), first, { issues, warnings })
   }
   return warnings
 }
-module.exports = { review, text, map, unique, own, typeOf }
+module.exports = { review, text, map, unique, own, typeOf, example }

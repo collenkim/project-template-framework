@@ -137,7 +137,7 @@ function render(d) {
     .join('')
   return `<!doctype html><html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${e(d.프로젝트)} · 설계 관리</title><style>${read(__dirname + '/../../ui/dashboard.css')}</style></head>
  <body><header><div class="wrap"><span class="brand">${icon('mark')}설계 관리</span><span class="project">${e(d.프로젝트)}</span>
- ${d.문서관리 ? '<a href="../index.html">문서 관리</a>' : ''}${integrity.status === 'PASS' ? '<a href="../../dist/local/index.html">게시 문서 ↗</a>' : ''}</div></header>
+ ${d.문서관리 ? '<a href="../index.html">검증 현황</a>' : ''}${integrity.status === 'PASS' ? '<a href="../../dist/local/index.html">게시 문서 ↗</a>' : ''}</div></header>
  <main class="wrap"><nav aria-label="관리 메뉴">${Object.entries(nav)
    .map(
      ([id, label]) =>

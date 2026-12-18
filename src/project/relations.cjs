@@ -1,5 +1,6 @@
 const { ok, order } = require('../shared/base.cjs')
-const { text, map, own, unique, typeOf } = require('./quality.cjs')
+const { text, map, own, unique, typeOf, example } = require('./quality.cjs')
+const { conditionRefs } = require('./design.cjs')
 
 function permissions(doc) {
   const { resources, permissions, roles, users = {} } = doc
@@ -75,6 +76,58 @@ function permissions(doc) {
     assigned[id] = [...new Set(list.flatMap((r) => grants[r]))].sort()
   }
   return { roles: grants, users: assigned }
+}
+
+function fields(shape) {
+  return map(shape?.properties) && (shape.type === 'object' || Array.isArray(shape.required))
+    ? shape.properties
+    : shape
+}
+
+// A mapped input and a same-name success response must fit the stored representation.
+function boundValue(target, binding, name, shape, sample, input, at) {
+  const def = fields(shape)
+  if (!(Array.isArray(def) ? def.includes(name) : own(def, name))) return
+  const spec = Array.isArray(def) ? undefined : def[name]
+  const type = typeOf(spec)
+  if (text(binding.conversion)) return
+  const location = at + '.' + name
+  ok(
+    !type || type === target.type,
+    'BINDING_TYPE',
+    location,
+    binding.field + ' · ' + target.type,
+    type,
+  )
+  const allowed = (input ? target.creatable : target.readable) ?? target.stored
+  if (Array.isArray(allowed) && Array.isArray(spec?.enum))
+    ok(
+      spec.enum.every((x) => allowed.includes(x)),
+      'BINDING_ENUM',
+      location,
+      allowed,
+      spec.enum,
+    )
+  if (input) {
+    for (const key of ['minLength', 'maxLength', 'minimum', 'maximum']) {
+      if (target[key] === undefined || spec?.[key] === undefined) continue
+      ok(
+        Number.isFinite(spec[key]) &&
+          (key.startsWith('min') ? spec[key] >= target[key] : spec[key] <= target[key]),
+        'BINDING_RANGE',
+        location + '.' + key,
+        binding.field + ' · ' + target[key],
+        spec[key],
+      )
+    }
+  }
+  if (own(sample, name)) {
+    example(target, sample[name], location, (valid, code, path, expected) =>
+      ok(valid, 'BINDING_' + code, path, binding.field + ' · ' + expected, sample[name]),
+    )
+    if (Array.isArray(allowed))
+      ok(allowed.includes(sample[name]), 'BINDING_ENUM', location, allowed, sample[name])
+  }
 }
 
 // Keep data dependencies distinct from navigation. A foreign key can point back to the same entity.
@@ -157,7 +210,7 @@ function references(d, config, approved) {
       if (op.policy !== undefined) add(op.policy, 'policy', key)
       if (op.bindings === undefined) continue
       ok(map(op.bindings), 'BINDINGS', at + '.' + key, '필드별 매핑', id)
-      const request = op.request.type === 'object' ? op.request.properties : op.request
+      const request = fields(op.request)
       for (const [name, b] of Object.entries(op.bindings)) {
         const location = key + '.bindings.' + name
         const input = Array.isArray(request) ? request.includes(name) : own(request, name)
@@ -183,15 +236,35 @@ function references(d, config, approved) {
             b.via,
           )
         if (!target) continue
-        const type = input ? typeOf(request[name]) : b.type
-        if (type && type !== target.type)
+        if (b.type && b.type !== target.type)
           ok(
             text(b.conversion),
             'BINDING_TYPE',
             at + '.' + location,
             target.type + ' 또는 변환 근거',
-            type,
+            b.type,
           )
+        if (input)
+          boundValue(
+            target,
+            b,
+            name,
+            op.request,
+            op.requestExample,
+            true,
+            at + '.' + key + '.request',
+          )
+        for (const [code, shape] of Object.entries(op.responses))
+          if (code.startsWith('2'))
+            boundValue(
+              target,
+              b,
+              name,
+              shape,
+              op.examples?.[code],
+              false,
+              at + '.' + key + '.responses.' + code,
+            )
         if (b.source === 'default')
           ok(own(target, 'default'), 'DEFAULT', at + '.' + location, '저장 기본값', b.field)
         const owner = approved[b.field.split('#')[0]].service
@@ -238,9 +311,12 @@ function references(d, config, approved) {
     for (const task of config.tasks || []) {
       if (task.scenario !== d.id) continue
       add(task.flow, 'flow', 'flow')
+      const refs = new Set()
       for (const step of task.steps)
         for (const cond of step.conditions)
-          for (const to of cond.refs) if (to.split('#')[0] !== d.id) result.push({ to })
+          for (const to of conditionRefs(cond, [task.id, step.id, cond.id].join('/')))
+            if (to.split('#')[0] !== d.id) refs.add(to)
+      for (const to of refs) result.push({ to })
     }
   return result
 }

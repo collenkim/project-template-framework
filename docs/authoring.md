@@ -82,7 +82,35 @@ manifest의 checks에서 검사 ID별로 script, args, inputs, output, documents
 
 검사 함수는 site, dir, manifest, spec, args, ok, confirm, read, json, write, browser를 받습니다. 결과로 `{status: "PASS", observed: {...}}`를 반환하고 증거는 dir 아래에 씁니다. 조건 확인에는 `confirm(조건ID, 사례ID, 기대값, 실제값)`을 호출합니다. 기대값은 원본과 독립적으로 관리합니다.
 
-docs.yaml의 tasks → steps → conditions에 id, check, refs, cases를 선언합니다. 필수 사례 확인이 빠지면 검사 함수가 성공하더라도 게시 자격이 생기지 않습니다. 등록 후에는 [잠금과 사례 승인 절차](operations.md)를 따릅니다. 확장과 검사는 신뢰한 로컬 코드만 실행하세요.
+docs.yaml의 tasks → steps → conditions에 id, check, cases와 근거를 선언합니다. 근거는 refs 또는 trace에 넣고 함께 사용할 수 있습니다. 프로필의 필수 조건에는 사례별 expected와 활성 확장 검사가 필요합니다. 필수 사례 확인이 빠지면 검사 함수가 성공하더라도 게시 자격이 생기지 않습니다. 등록 후에는 [잠금과 사례 승인 절차](operations.md)를 따릅니다. 확장과 검사는 신뢰한 로컬 코드만 실행하세요.
+
+## 조건별 설계 연결
+
+같은 업무에 속한 두 문서가 실제로 같은 호출과 저장 필드를 사용하는지 확인하려면 해당 조건에 `trace`를 작성합니다. 다음은 문서 저장 화면에서 보관 일수를 확인하는 조건 하나입니다.
+
+```yaml
+id: display
+check: preview
+level: screen
+trace:
+  requirement: Goal
+  policy: Retention#rule.days
+  field: Record#fields.days
+  operation: Records#operations.save
+  node: SaveFlow#nodes.submit
+  action: Editor#actions.save
+cases: [afterSave]
+expected: {afterSave: 7}
+```
+
+1. Retention의 refs에서 Goal을 원본으로 참조합니다. 탐색용 link는 제외합니다. policy를 생략하면 field 소유 문서, operation 소유 문서, 업무 흐름 중 첫 번째로 지정한 문서에서 요구사항을 찾습니다.
+2. save 호출의 bindings 중 하나에 `field: Record#fields.days`를 둡니다. 계산값이면 `source: computed`와 `policy: Retention`을 지정합니다. 필드에 정책이 있으면 그 정책을 우선 확인하고, 없으면 호출의 정책을 확인합니다.
+3. SaveFlow의 submit 단계와 Editor의 save 동작은 모두 `operation: Records#operations.save`를 사용합니다. 같은 권한의 다른 호출을 지정해도 실패합니다. node를 생략하면 업무 흐름 안에 해당 호출이 있는지 확인합니다.
+4. preview 검사에 `handoff: true`와 `documents: [Editor]`를 지정합니다. 검사에서 실제 동작 후 표시된 값을 읽어 `confirm`에 전달합니다. 후보와 게시 경로에서 모두 실행합니다.
+
+업무에 필요한 항목만 지정합니다. node와 action을 지정할 때는 operation이 필요합니다. 호출이 없는 흐름에서는 refs로 정책과 데이터 필드를 직접 연결할 수 있습니다. 추가 근거는 조건의 refs에 둡니다. trace의 경로도 변경 영향 및 승인 검토 대상입니다.
+
+저장 필드와 매핑한 요청값은 자료형과 명시된 수치·길이 범위, 허용 코드 및 예시를 대조합니다. 성공 응답의 같은 이름을 가진 최상위 필드도 자료형, 조회 허용 코드와 예시를 대조합니다. 별도 변환이 있다면 해당 매핑의 conversion에 근거를 남기고 실제 변환 결과는 확장 검사로 검증합니다. 응답 내부의 다른 이름이나 중첩 구조는 별도로 검증해야 합니다.
 
 ## 소유권과 참조
 

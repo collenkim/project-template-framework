@@ -163,10 +163,9 @@ function dashboard(c, decisions, published) {
     실패: failures().filter((v) => !v.resolution),
     용량: storage(c),
     복구필요: recovery,
-    문서관리: exists(safe('review/index.html')),
+    문서관리: true,
   }
   const dir = safe('review/active')
-  const body = render(data)
   ok(
     sha(all) === sha(S.list()) && sha(pub) === sha(S.revision()),
     'RACE',
@@ -174,6 +173,11 @@ function dashboard(c, decisions, published) {
     '동일 작업 및 게시 기준',
     '갱신 중',
   )
+  data.검증현황 = require('./review.cjs').refresh(c, {
+    ready: rows.filter((row) => row.stage === 'ready'),
+    task: workflow.load()?.id,
+  })
+  const body = render(data)
   write(safe(dir + '/report.json'), data)
   write(safe(dir + '/index.html'), body)
   return { path: dir + '/index.html', ...data }

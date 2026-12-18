@@ -372,4 +372,4 @@ function verified(m, id, a) {
   )
   return v
 }
-module.exports = { verify, verified, execute, env }
+module.exports = { verify, verified, execute, env, intact }

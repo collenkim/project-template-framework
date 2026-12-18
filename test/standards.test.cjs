@@ -109,6 +109,9 @@ test('초기화된 안내서의 모든 예제를 그대로 작성하고 검증·
   ok('approve-cases', '--reason', '기한 경계 두 사례 검토')
   assert.equal(ok('validate').warnings.length, 0)
   const report = publish()
+  assert.deepEqual(report.traceability.targets['Limit#rule.days'], ['Read/Decide/limit'])
+  assert.equal(report.traceability.traces[0].trace.policy, 'Limit#rule.days')
+  assert.equal(report.traceability.traces[0].status, 'PASS')
   assert.deepEqual(
     report.conditions.limit.assertions.map((x) => x.actual),
     [true, false],
@@ -313,15 +316,24 @@ test('같은 조건명은 업무별로 검증하고 검증 대상·검사 코드
   const { c, code } = setup(f)
   assert.equal(bad('validate').code, 'CASE_APPROVAL')
   assert.equal(bad('approve-cases', '--reason', '직접 승인').code, 'REVIEW_REQUIRED')
+  const view = () => f.read('review/report.json').검증현황
+  assert.equal(bad('build').code, 'CASE_APPROVAL')
+  assert.equal(view().status, 'INVALID')
+  assert.equal(view().counts.approval, 1)
   const signed = sign()
   ok('approve-cases', '--approval', signed)
   const report = publish()
   assert.deepEqual(Object.keys(report.conditions), ['Pick/S/result', 'Return/S/result'])
   assert.equal(report.traceability.gaps.length, 0)
   assert.deepEqual(report.traceability.byLevel.model, { PASS: 2 })
+  const pick = () => view().rows.find((r) => r.title === 'Pick/S/result')
+  assert.equal(pick().state, 'PASS')
+  assert.equal(pick().cases.find((x) => x.test === 'deny').actual, false)
+  assert.equal(view().counts.approval, 0)
   const x = c.tasks[0].steps[0].conditions[0]
   for (const change of [
     { refs: ['Policy'] },
+    { trace: { policy: 'Policy#rule.days' } },
     { check: 'another' },
     { expected: { allow: false, deny: false } },
     { applicability: 'excluded', exclusionReason: '범위 제외' },
@@ -344,6 +356,12 @@ test('같은 조건명은 업무별로 검증하고 검증 대상·검사 코드
   const incomplete = bad('verify', '--artifact', ok('build').id, '--fresh')
   assert.deepEqual(incomplete.unmet[0].missing, ['limit'])
   assert.equal(incomplete.unmet.length, 1)
+  assert.equal(view().status, 'FAIL')
+  assert.equal(pick().group, 'verify')
+  assert.deepEqual(
+    pick().cases.find((x) => x.test === 'limit'),
+    { test: 'limit', status: 'NOT_RUN', expected: true },
+  )
 })
 
 test('분기 누락과 모호한 단언, 종료할 수 없는 반복을 각각 차단한다', (t) => {
@@ -420,6 +438,7 @@ test('적용 제외는 사유와 승인이 필요하며 실행 건수에 포함�
   ok('approve-cases', '--reason', '반납 범위')
   const v = publish()
   assert.deepEqual(v.traceability.byLevel.model, { NOT_APPLICABLE: 1, PASS: 1 })
+  assert.equal(f.read('review/report.json').검증현황.counts.excluded, 1)
   assert.equal(v.traceability.tasks[0].branches['open->yes'][0].status, 'NOT_APPLICABLE')
   delete c.profile
   write('docs.yaml', c)
@@ -547,4 +566,189 @@ test('후보에서만 실행한 필수 단언은 실제 게시 경로에서 누�
   assert.match(result.error.message, /게시 경로의 필수 사례 실행/)
   assert.equal(result.recovery.status, 'PASS')
   assert.equal(fs.existsSync(file('dist/local')), false)
+})
+
+test('동일 권한의 다른 API로 바꾼 화면과 흐름, 다른 정책에 연결된 계산 필드를 구별한다', (t) => {
+  const f = fixture(t, 'integrated')
+  const { ok, bad, read, write, doc } = f
+  const { c } = setup(f)
+  const cond = c.tasks[0].steps[0].conditions[0]
+  cond.trace = {
+    requirement: 'Goal',
+    policy: 'Policy#rule.days',
+    field: 'Record#fields.days',
+    operation: 'Api#operations.save',
+    action: 'Edit#actions.save',
+    node: 'Flow#nodes.open',
+  }
+  cond.level = 'screen'
+  const goal = { sections: { 대상: '기록', 범위: '저장', '완료 조건': '기한 계산 후 저장' } }
+  doc('requirement', 'Goal', goal)
+  doc('policy', 'Policy', { refs: ['Goal'], rule: { days: 3 } })
+  doc('policy', 'Other', { rule: { days: 4 } })
+  doc('entity', 'Record', {
+    fields: {
+      days: { type: 'integer', required: true },
+      note: { type: 'string', required: false },
+    },
+  })
+  const op = {
+    method: 'POST',
+    public: true,
+    path: '/records',
+    policy: 'Policy',
+    request: {},
+    responses: { 200: { days: 'integer' } },
+    examples: { 200: { days: 3 } },
+  }
+  const api = (policy) =>
+    doc('api-docs', 'Api', {
+      operations: {
+        save: {
+          ...op,
+          bindings: { days: { field: 'Record#fields.days', source: 'computed', policy } },
+        },
+        other: { ...op, path: '/other' },
+      },
+    })
+  const flow = (operation) =>
+    doc('flow', 'Flow', {
+      start: 'open',
+      nodes: { open: { operation }, yes: '성공', no: '실패' },
+      transitions: { open: ['yes', 'no'] },
+    })
+  const view = (operation) =>
+    doc('view', 'Edit', { layout: 'detail', uses: [], actions: { save: { operation } } })
+  const save = 'Api#operations.save',
+    other = 'Api#operations.other'
+  api('Policy')
+  flow(save)
+  view(save)
+  const file = 'extensions/sample/manifest.json'
+  const m = read(file)
+  m.checks.clicks = {
+    ...m.checks.limits,
+    output: 'screen-check',
+    documents: ['Edit'],
+    handoff: true,
+  }
+  write(file, m)
+  write('docs.yaml', c)
+  ok('lock')
+  const approve = () => {
+    write('docs.yaml', c)
+    ok('approve-cases', '--reason', '저장 경로 확인')
+  }
+  approve()
+  assert.equal(bad('validate').code, 'TRACE_SCREEN')
+  cond.check = 'clicks'
+  approve()
+  const result = ok('validate').traceability
+  assert.deepEqual(result.targets.Goal, ['Pick/S/result'])
+  assert.deepEqual(result.targets['Edit#actions.save'], ['Pick/S/result'])
+  assert.deepEqual(result.uncovered.sort(), [
+    'Api#operations.other',
+    'Other#rule.days',
+    'Record#fields.note',
+  ])
+  const base = ok('baseline').id
+  doc('requirement', 'Goal', { ...goal, title: '기한 설정' })
+  const impact = ok('impact', '--baseline', base)
+  assert.ok(impact.selected.includes('clicks'))
+  assert.ok(impact.indirect.includes('Edit'))
+  view(other)
+  assert.equal(bad('build').code, 'TRACE_ACTION')
+  view(save)
+  flow(other)
+  assert.equal(bad('validate').code, 'TRACE_NODE')
+  flow(save)
+  api('Other')
+  assert.equal(bad('validate').code, 'TRACE_POLICY')
+  api('Policy')
+  doc('requirement', 'Unused', goal)
+  assert.equal(bad('validate').code, 'UNLINKED_REQUIREMENT')
+  doc('requirement', 'Unused', { ...goal, status: 'draft' })
+  cond.trace.action = 'Api#operations.save'
+  write('docs.yaml', c)
+  assert.equal(bad('approve-cases', '--preview').code, 'TRACE_PATH')
+  cond.trace.action = 'Edit#actions.save'
+  cond.check = 'unregistered'
+  approve()
+  assert.equal(bad('validate').code, 'CONDITION_CHECK')
+})
+
+test('입력·저장·조회 필드의 범위와 허용 코드, 변환 근거를 확인한다', (t) => {
+  const { doc, ok, bad } = fixture(t, 'api')
+  doc('entity', 'Item', {
+    fields: {
+      name: { type: 'string', required: true, maxLength: 5 },
+      state: {
+        type: 'string',
+        required: true,
+        stored: ['new', 'closed', 'hidden'],
+        creatable: ['new'],
+        readable: ['new', 'closed'],
+      },
+    },
+  })
+  const api = (length, initial, read, extra = {}) =>
+    doc('api-docs', 'Items', {
+      operations: {
+        save: {
+          path: '/items',
+          method: 'POST',
+          public: true,
+          request: {
+            type: 'object',
+            properties: { name: { type: 'string', maxLength: length }, state: 'string' },
+            required: ['name', 'state'],
+          },
+          requestExample: { name: 'test', state: initial },
+          bindings: {
+            name: { field: 'Item#fields.name', source: 'input', ...extra },
+            state: { field: 'Item#fields.state', source: 'input' },
+          },
+          responses: { 201: { type: 'object', properties: { state: 'string' } } },
+          examples: { 201: { state: read } },
+        },
+      },
+    })
+  api(10, 'new', 'closed')
+  assert.equal(bad('validate').code, 'BINDING_RANGE')
+  api(5, 'closed', 'closed')
+  assert.equal(bad('validate').code, 'BINDING_ENUM')
+  api(5, 'new', 'hidden')
+  assert.equal(bad('validate').code, 'BINDING_ENUM')
+  api(10, 'new', 'closed', { conversion: '저장 시 5자 이하 별칭으로 변환' })
+  ok('validate')
+})
+
+test('검사에서 제외된 요구사항과 직접 검증이 없는 요구사항을 구분한다', (t) => {
+  const f = fixture(t, 'basic')
+  const { doc, ok, write } = f
+  const { c } = setup(f)
+  for (const id of ['Deferred', 'Shared'])
+    doc('requirement', id, { sections: { 대상: id, 범위: '기록', '완료 조건': '확인' } })
+  doc('policy', 'Policy', { rule: { days: 3 }, refs: ['Deferred', 'Shared'] })
+  doc('flow', 'Flow', {
+    start: 'open',
+    nodes: { open: '시작', yes: '허용', no: '거절' },
+    transitions: { open: ['yes', 'no'] },
+    refs: ['Policy'],
+  })
+  const x = c.tasks[0].steps[0].conditions[0]
+  Object.assign(x, {
+    trace: { requirement: 'Deferred', policy: 'Policy' },
+    applicability: 'excluded',
+    exclusionReason: '다음 버전',
+  })
+  write('docs.yaml', c)
+  ok('approve-cases', '--reason', '제외 검토')
+  const { warnings, traceability } = ok('validate')
+  assert.equal(warnings[0].code, 'REQUIREMENT_UNTESTED')
+  assert.deepEqual(traceability.uncovered, ['Shared'])
+  assert.equal(
+    traceability.traces.find((x) => x.trace?.requirement === 'Deferred').status,
+    'NOT_APPLICABLE',
+  )
 })

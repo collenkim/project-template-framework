@@ -71,7 +71,7 @@ build가 출력한 id를 후보ID에 넣습니다. finish가 READY_TO_PUBLISH를
 project-docs dashboard
 ```
 
-프로젝트 루트에서 실행하고 `review/active/index.html`을 엽니다. `build` 뒤에는 `review/index.html`의 **병행 작업과 보관**에서도 열 수 있습니다. 첫 갱신 전에는 실행 안내만 표시됩니다. 명령을 다시 실행하면 같은 폴더의 HTML과 `report.json`을 갱신합니다. 두 파일에는 요청문과 작업 경로가 있으므로 내부 검토에만 사용하세요. 정본과 게시 대상에는 포함되지 않습니다.
+프로젝트 루트에서 실행하고 `review/active/index.html`을 엽니다. `build` 뒤에는 `review/index.html`의 **작업 현황**에서도 열 수 있습니다. 첫 갱신 전에는 실행 안내만 표시됩니다. 명령을 다시 실행하면 같은 폴더의 HTML과 `report.json`을 갱신합니다. 두 파일에는 요청문과 작업 경로가 있으므로 내부 검토에만 사용하세요. 정본과 게시 대상에는 포함되지 않습니다.
 
 | 화면 상태 | 할 일 |
 | --- | --- |

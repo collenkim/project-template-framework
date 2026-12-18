@@ -18,11 +18,12 @@ npm test는 임시 프로젝트와 README의 첫 문서 예시로 실행합니�
 | --- | --- |
 | cli.cjs, src/cli | 실행 진입점, 인자·도움말, 명령 처리 |
 | src/project/quality.cjs, relations.cjs | 문서별 내용 검사, 권한 상속과 문서 간 연결 |
-| src/project/conditions.cjs, traceability.cjs | 검증 기준 지문, 업무별 분기와 누락 사례 집계 |
+| src/project/conditions.cjs, design.cjs, traceability.cjs | 검증 기준 지문, 조건별 설계 연결 검사, 업무별 분기와 누락 사례 집계 |
 | src/harness | 작업 문맥, 허용 범위, 독립 검토, 오류 안내와 인계 |
 | src/project | 초기화, 잠금, 원본 등록, 참조 검사 |
 | src/generation | 영향 분석, 공통 레이아웃, HTML과 후보 생성 |
 | src/verification | 검사 선택, 실행과 재사용, 단언 검증 |
+| src/storage/review.cjs, src/generation/review.cjs, ui/review.* | 후보와 실행 증거 대조, 검증 현황 집계와 상세 화면 |
 | src/publishing | 게시 잠금, 보관, 실제 경로 재검사와 복구 |
 | src/shared | 파일·Git 처리, 지문과 서명 |
 | templates/default | 최초 생성에 복사할 양식, Git 제외 규칙, CI와 PR 양식 |

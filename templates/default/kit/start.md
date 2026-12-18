@@ -27,6 +27,10 @@
 
 `basic` 또는 `integrated`로 시작한 빈 프로젝트에서 아래 경로에 파일을 만듭니다. 여기서는 보관 기한의 마지막 날과 다음 날을 각각 확인합니다.
 
+정책에 프로젝트 고유 속성이 필요하면 먼저 이름과 의미를 검토합니다. 아래 예제의 `days`는 기본 속성이고 `includeLastDay`는 이 프로젝트에만 쓰는 속성입니다. `docs.yaml` 최상위의 `ruleFields`에 고유 속성을 등록합니다. 초기 JSON 형식을 유지한다면 `"ruleFields": ["includeLastDay"]`를 `"tasks"`와 같은 깊이에 추가합니다. 중첩 속성은 `["window", "window.offset"]`처럼 상위 키와 하위 경로를 모두 적습니다.
+
+초안에서 경고가 없어도 승인본 검사는 별도로 실행합니다. `RESPONSIBILITY` 오류의 위치가 `문서ID.rule.속성`이면 먼저 철자와 해당 값이 정책에 속하는지 확인합니다. 실제로 필요한 속성만 등록하고 자료형과 업무 규칙은 프로젝트 검사에서 확인합니다.
+
 **src/policy/limit.yaml**
 
 ```yaml
@@ -38,7 +42,7 @@ owner: operations
 purpose: 열람을 허용할 마지막 경과 일수를 정한다
 status: approved
 refs: []
-rule: {days: 3, inclusive: true}
+rule: {days: 3, includeLastDay: true}
 ```
 
 **src/flow/access.yaml**
@@ -76,9 +80,10 @@ sections:
 
 **docs.yaml**
 
-기존 파일의 `extensions`와 `tasks` 두 항목만 아래 값으로 교체합니다. 초기 파일이 JSON이면 전체를 YAML로 바꾸거나 같은 구조의 JSON으로 병합합니다. 기존 프로젝트에서는 다른 업무와 확장을 유지합니다.
+기존 파일에 아래 세 항목을 병합합니다. 초기 파일이 JSON이면 같은 구조의 JSON으로 작성하거나 전체 파일을 YAML로 변환합니다. 프로젝트 이름, 프로필, 유형 목록과 기존 속성·업무·확장은 유지합니다.
 
 ```yaml
+ruleFields: [includeLastDay]
 extensions: [./extensions/records]
 tasks:
   - id: Read
@@ -93,7 +98,8 @@ tasks:
           - id: limit
             check: boundary
             level: model
-            refs: [Limit#rule.days, Limit#rule.inclusive]
+            trace: {policy: Limit#rule.days}
+            refs: [Limit#rule.includeLastDay]
             cases: [last, next]
             expected: {last: true, next: false}
 ```
@@ -129,7 +135,8 @@ module.exports = {}
 ```js
 module.exports = ({ manifest, confirm }) => {
   const rule = manifest.docs.Limit.rule
-  const allows = days => days < rule.days || (days === rule.days && rule.inclusive)
+  if (typeof rule.includeLastDay !== 'boolean') throw Error('includeLastDay에 참 또는 거짓을 지정하세요.')
+  const allows = days => days < rule.days || (days === rule.days && rule.includeLastDay)
   confirm('Read/Decide/limit', 'last', true, allows(3))
   confirm('Read/Decide/limit', 'next', false, allows(4))
   return { status: 'PASS', observed: { last: allows(3), next: allows(4) } }
@@ -137,6 +144,23 @@ module.exports = ({ manifest, confirm }) => {
 ```
 
 각 분기점에서 나가는 경로를 `출발->도착`으로 기록하고 `조건/사례`를 연결합니다. 같은 분기점의 다른 경로에는 서로 다른 사례가 필요합니다. `confirm`은 업무/단계/조건, 사례, 독립적으로 정한 기대값, 실제 관찰값을 받습니다. 경로가 실제로 실행됐는지는 검토자가 검사 코드와 증거를 함께 확인합니다.
+
+### 문서 사이의 연결을 검사할 때
+
+조건의 `trace`에는 함께 확인해야 하는 항목을 적습니다. 위의 예제에서 `AccessFlow`는 `refs: [Limit]`으로 정책 원본을 사용합니다. 이 연결을 지우면 `TRACE_POLICY` 오류가 발생합니다. 추가 근거는 조건의 `refs`에 적고, 이미 `trace`에 넣은 경로는 반복할 필요가 없습니다.
+
+| trace 항목 | 연결 예시 | 확인하는 내용 |
+| --- | --- | --- |
+| requirement | Goal | 정책이 요구사항을 원본으로 참조하는지 확인합니다. 정책이 없으면 데이터, API, 흐름 순으로 처음 지정한 문서의 refs에서 찾습니다. |
+| policy | Rule#rule.days | 호출이나 연결한 저장 필드의 정책을 확인합니다. 호출이 없으면 업무 흐름에서 확인합니다. |
+| field | Record#fields.days | 해당 호출의 bindings에 있는 저장 필드와 대조합니다. 호출이 없으면 흐름의 refs에서 확인합니다. |
+| operation | Records#operations.save | 업무 흐름의 단계가 이 호출을 사용하는지 확인합니다. |
+| node | SaveFlow#nodes.submit | operation을 호출하는 단계를 지정합니다. |
+| action | Edit#actions.save | 화면 동작이 같은 operation을 사용하는지 확인합니다. |
+
+이 표는 연결할 때 사용하는 경로 예시입니다. 실제 업무에 필요한 항목만 선택합니다. 탐색 전용 `mode: link`는 원본 연결에 포함되지 않습니다. 프로필에서 `screen` 수준으로 검사하려면 해당 화면을 근거에 넣고 담당 검사에 `handoff: true`와 `documents` 화면 목록을 등록합니다.
+
+`validate`와 검증 보고서의 `traceability.targets`에서 각 항목을 담당하는 조건을 찾습니다. 직접 근거가 빠졌으면 `uncovered`, 해당 조건의 검사와 실행 상태는 `traces`에서 확인합니다. 문서 전체를 참조해도 개별 필드나 호출을 모두 검증한 것으로 집계하지 않습니다. 연결이나 검증 범위를 변경한 뒤에는 승인 미리보기를 다시 검토합니다.
 
 `level`은 document, contract(기본), model, screen, integration 중 검사가 입증하는 범위를 고릅니다. 이 예제는 정책 모델을 계산합니다. 화면 실행이나 외부 연동까지 검증했다는 의미는 없습니다. 제외할 때는 `applicability: excluded`와 `exclusionReason`을 작성하고 근거와 사례를 유지합니다. 제외 조건에는 단언을 실행하지 않습니다.
 
@@ -161,7 +185,9 @@ project-docs publish --artifact 후보ID --target local
 project-docs check-local
 ```
 
-`review/index.html`과 `history/실행ID/report.json`에서 누락 사례와 관찰값을 확인합니다. `NOT_RUN`은 미실행, `NOT_APPLICABLE`은 승인된 제외입니다. 부분 검증은 게시할 수 없습니다. 게시 결과는 `dist/local/index.html`에서 확인합니다. 중단된 게시는 `project-docs recover`로 점검합니다.
+`project-docs dashboard`를 실행하고 `review/index.html`을 엽니다. 미작성·미연결·미검증·승인 대기 중 하나를 선택하고 담당자나 필드명으로 좁힙니다. 목록을 누르면 원본 경로, 연결 근거, 사례별 기대값과 관찰값을 볼 수 있습니다. 원본이나 작업 상태를 바꿨다면 같은 명령을 실행하고 새로고침합니다.
+
+`history/실행ID/report.json`에서 세부 실행 기록을 확인합니다. `NOT_RUN`은 미실행, `NOT_APPLICABLE`은 승인된 제외입니다. 부분 검증은 게시할 수 없습니다. 게시 결과는 `dist/local/index.html`에서 확인합니다. 중단된 게시는 `project-docs recover`로 점검합니다.
 
 ## 역할 기반 권한과 API
 
@@ -215,6 +241,8 @@ operations:
 ```
 
 공개 호출만 `public: true`로 표시합니다. 입력이 있으면 `requestExample`을 추가합니다. 흐름 단계나 화면 동작에 `operation: Records#operations.getRecord`를 지정하면 권한도 같은 값으로 연결합니다. 게시한 권한 문서의 `generated.grants`에서 상속 결과를 확인합니다. 실제 서비스의 접근 제어는 별도 실행 검사에서 확인합니다.
+
+저장 데이터가 있다면 `entity`의 `service`와 API의 `provider`에 서비스 문서 ID를 적습니다. 저장 필드는 `fields: {name: {type: string, required: true}}`처럼 정의합니다. 호출의 `bindings`에서 요청으로 받는 값은 `source: input`, 계산하는 값은 `source: computed`와 근거 `policy`를 사용합니다. 각각 `field: Record#fields.name`처럼 실제 저장 필드를 연결합니다. 서버가 계산하는 값은 요청 예시에서 제외합니다.
 
 ## 인프라
 
