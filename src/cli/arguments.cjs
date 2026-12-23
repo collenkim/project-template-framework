@@ -9,6 +9,8 @@ const definitions = {
   verify: 'artifact fresh scenario affected base baseline preview allow-full',
   preview: 'artifact',
   status: 'artifact trace',
+  consume: 'artifact consumer doc field',
+  consumers: 'consumer doc field artifact',
   publish: 'artifact target expected-publication reason approval',
   'check-local': '',
   recover: '',
@@ -113,6 +115,8 @@ const groups = [
       ],
       ['preview', '--artifact 후보ID', '미리보기 시작'],
       ['status', '--artifact 후보ID [--trace]', '원본과 검증 기록 대조'],
+      ['consume', '--artifact 후보ID --consumer 프로젝트ID --doc 문서ID --field 필드경로', '검증된 필드 전달과 사용 이력 기록'],
+      ['consumers', '[--doc 문서ID [--field 필드경로]] [--consumer 프로젝트ID] [--artifact 후보ID]', '필드별 소비 이력과 현재 영향 확인'],
     ],
   ],
   [
@@ -274,6 +278,17 @@ function parse(args) {
   if (cmd === 'compact')
     ok(opt.apply || opt.preview, 'ARGUMENT', cmd, '--preview 또는 --apply', '누락')
   if (cmd === 'context') ok(opt.doc, 'ARGUMENT', cmd, '--doc 문서ID', '누락')
+  if (cmd === 'consume' || cmd === 'consumers') {
+    if (cmd === 'consume')
+      ok(opt.artifact && opt.doc && opt.field && opt.consumer, 'ARGUMENT', cmd, spec[1], rest)
+    if (opt.consumer)
+      ok(/^[\p{L}\d][\p{L}\d_.-]{0,127}$/u.test(opt.consumer), 'ARGUMENT', cmd, '소비 프로젝트 ID', opt.consumer)
+    if (opt.doc) ok(/^[A-Za-z][\w-]*$/.test(opt.doc), 'ARGUMENT', cmd, '문서 ID', opt.doc)
+    if (opt.field)
+      ok(opt.doc && /^[^#.]+(?:\.[^#.]+)*$/.test(opt.field), 'ARGUMENT', cmd, '문서 ID와 필드 경로', opt.field)
+    if (opt.artifact)
+      ok(/^[a-f0-9]{24}$/.test(opt.artifact), 'ARTIFACT', cmd, '후보 ID', opt.artifact)
+  }
   for (const pair of [
     ['profile', 'kinds'],
     ['preview', 'reason'],

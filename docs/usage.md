@@ -114,6 +114,22 @@ project-docs verify --artifact 새후보ID --affected --baseline 기준선ID
 
 소비 프로젝트에서는 읽은 문서 ID와 필드, `sourceCommit`, 후보 `artifact`, 검증 `run`을 함께 기록합니다. `publication`은 현재 로컬 게시 기록이며 게시 전에는 null입니다. `publication.matches`가 true일 때만 `publication.run`을 이 검증의 게시 ID로 기록합니다. 원본 커밋이 없으면 커밋을 특정한 인계를 보류합니다. 실제 게시 경로 확인은 별도로 수행합니다.
 
+### 소비 프로젝트에서 필드 읽기
+
+소비 도구가 원본 저장소에서 다음 명령을 실행해 반환한 JSON의 `value`를 사용하고 `record.run`을 작업 기록에 남깁니다. `--consumer`는 호출자가 지정하는 고정 프로젝트 ID입니다.
+
+```sh
+project-docs consume --consumer orders --artifact 후보ID --doc Limit --field rule.days
+project-docs consumers --doc Limit --field rule.days
+project-docs consumers --consumer orders --artifact 후보ID
+```
+
+현재 커밋과 검증 입력이 일치하고 유효한 전체 검증을 거친 후보의 승인 필드만 전달합니다. 전달할 때마다 `history/consumption/`에 서명된 기록을 저장합니다. 원본 파일과 값의 해시, 원본 커밋, 검증 실행 ID, 일치하는 게시 ID, 해당 필드 또는 하위 경로를 직접 가리키는 조건과 단언 ID·판정·해시를 남깁니다. `publication: null`은 해당 검증에 연결된 현재 게시가 없다는 뜻입니다. `direct: []`이면 직접 검증 근거가 없습니다.
+
+`consumers`는 현재 승인 필드와 전달 당시 값의 일치 여부를 SAME·CHANGED·REMOVED로 표시합니다. `affectedConsumers`에는 각 프로젝트가 필드별로 마지막에 읽은 값이 바뀌거나 사라진 경우만 넣습니다. 이전 버전도 `history`로 조회할 수 있습니다. 편집 오류로 원본을 판단할 수 없으면 UNKNOWN과 NOT_RUN을 반환합니다.
+
+이력은 이 명령으로 전달한 사실을 보여 줍니다. 파일을 직접 읽은 경우, 소비자의 실제 배포 여부, 소비 프로젝트 ID의 소유권은 확인하지 않습니다. 다른 환경으로 이전할 때는 이력과 서명 검증에 필요한 키를 기존 보관 정책에 따라 관리하세요.
+
 ## 저장할 파일
 
 원본, 설정, 잠금, 결정 근거, 검사 코드와 기대값을 Git에서 관리합니다. 생성물과 검토·실행·보관 기록은 각각 `dist/`, `review/`, `history/`, `archive/` 아래에 있고 기본적으로 Git에서 제외됩니다. 보관본은 복구에 쓰이므로 게시 중인 프로젝트에서 임의로 삭제하지 마세요.

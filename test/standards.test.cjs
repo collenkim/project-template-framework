@@ -93,7 +93,7 @@ function fixture(t, profile, signed = false) {
 }
 
 test('초기화된 안내서의 모든 예제를 그대로 작성하고 검증·게시한다', (t) => {
-  const { file, read, write, ok, publish } = fixture(t, 'integrated')
+  const { file, read, write, ok, publish, bad } = fixture(t, 'integrated')
   const guide = fs.readFileSync(file('README.md'), 'utf8').replaceAll('\r\n', '\n')
   const blocks = [
     ...guide.matchAll(/\*\*([\w./-]+)\*\*\n+(?:[^\n]+\n+)?```(?:yaml|json|js)\n([\s\S]+?)\n```/g),
@@ -118,6 +118,67 @@ test('초기화된 안내서의 모든 예제를 그대로 작성하고 검증·
   )
   assert.deepEqual(read('dist/local/Access.json').generated.grants.users.sample, ['edit', 'view'])
   assert.equal(read('dist/local/System.json').connections[0].port, 443)
+  const args = ['--doc', 'Limit', '--field', 'rule.days']
+  const use = ['consume', '--artifact', report.artifact, ...args, '--consumer', 'orders']
+  const { value, record } = ok(...use)
+  assert.equal(value, 3)
+  assert.equal(record.verification, report.run)
+  assert.equal(record.publication, read('dist/published.json').run)
+  assert.equal(record.direct[0].condition, 'Read/Decide/limit')
+  assert.equal(record.direct[0].assertions.length, 2)
+  assert.ok(record.direct[0].assertions.every(a => a.status === 'PASS' && a.test && a.digest))
+  assert.equal(ok('consumers', ...args).history[0].state, 'SAME')
+  const source = fs.readFileSync(file(record.source), 'utf8')
+  write(record.source, source.replace('days: 3', 'days: 4'))
+  assert.equal(bad(...use).code, 'STALE')
+  const changed = ok('consumers', ...args)
+  assert.deepEqual(changed.affectedConsumers, ['orders'])
+  assert.equal(changed.history[0].sourceCommit, report.provenance.commit)
+  assert.equal(changed.history[0].state, 'CHANGED')
+  assert.equal(changed.history.length, 1)
+})
+
+test('소비 기록은 필드별 버전을 지키고 서명 위조와 미검증 자료 전달을 거부한다', (t) => {
+  const { ok, bad, doc, read, write, commit } = fixture(t, 'basic')
+  const save = rule => doc('policy', 'Returns', { rule })
+  write('docs.yaml', { ...read('docs.yaml'), ruleFields: ['includeLastDay'] })
+  const args = ['--doc', 'Returns', '--field', 'rule.days']
+  const record = (id, consumer) => ok('consume', '--consumer', consumer, '--artifact', id, ...args).record
+  save({ days: 3, includeLastDay: true })
+  commit()
+  const first = ok('build').id
+  assert.equal(bad('consume', '--consumer', 'app', '--artifact', first, ...args).code, 'UNVERIFIED')
+  ok('verify', '--artifact', first)
+  const previous = record(first, 'app')
+  assert.equal(previous.publication, null)
+  assert.deepEqual(previous.direct, [])
+  record(first, 'batch')
+  const consume = ['consume', '--consumer', 'app', '--artifact', first, '--doc', 'Returns']
+  assert.equal(bad(...consume, '--field', 'rule.constructor').code, 'FIELD')
+  save({ days: 3, includeLastDay: false })
+  assert.deepEqual(ok('consumers').affectedConsumers, [])
+  const dirty = ok('build').id
+  ok('verify', '--artifact', dirty)
+  assert.equal(bad('consume', '--consumer', 'app', '--artifact', dirty, ...args).code, 'DIRTY')
+  save({ days: 4, includeLastDay: false })
+  commit()
+  const second = ok('build').id
+  ok('verify', '--artifact', second)
+  const next = record(second, 'app')
+  assert.notEqual(next.sourceCommit, previous.sourceCommit)
+  assert.deepEqual(ok('consumers').affectedConsumers, ['batch'])
+  const app = ok('consumers', '--consumer', 'app', ...args)
+  assert.deepEqual(app.history.map(r => [r.state, r.latest]), [['SAME', true], ['CHANGED', false]])
+  save({ includeLastDay: false })
+  assert.equal(ok('consumers', '--artifact', first).history[0].state, 'REMOVED')
+  write('src/policy/Returns.json', '{')
+  const unavailable = bad('consumers', '--consumer', 'app')
+  assert.equal(unavailable.status, 'NOT_RUN')
+  assert.equal(unavailable.history[1].sourceCommit, previous.sourceCommit)
+  assert.equal(unavailable.history[1].state, 'UNKNOWN')
+  const path = 'history/consumption/' + previous.run + '.json'
+  write(path, { ...read(path), consumer: 'other' })
+  assert.equal(bad('consumers').code, 'SIGNATURE')
 })
 
 test('인프라 독립 게시, 초안 경고, 잘못된 통신 경로와 포트 일괄 진단', (t) => {

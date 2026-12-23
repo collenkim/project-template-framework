@@ -33,6 +33,8 @@ function current(id, trace) {
   }
 }
 module.exports = async (cmd, opt) => {
+  if (cmd === 'consume' || cmd === 'consumers')
+    return require('../project/consumption.cjs')[cmd](opt)
   if (['publish', 'check-local', 'recover', 'adopt-local'].includes(cmd))
     return require('../publishing/publication.cjs').command(cmd, opt)
   if (cmd === 'status') {
