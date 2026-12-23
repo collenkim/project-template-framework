@@ -1,6 +1,7 @@
 const { parseArgs } = require('node:util')
 const { ok } = require('../shared/base.cjs')
 const definitions = {
+  capabilities: '',
   init: 'kinds template harness profile signed-cases',
   validate: '',
   build: 'affected from',
@@ -114,6 +115,7 @@ const groups = [
         '지정한 후보 검사',
       ],
       ['preview', '--artifact 후보ID', '미리보기 시작'],
+      ['capabilities', '', '문서 필드 소비 이력의 지원 응답 버전 확인'],
       ['status', '--artifact 후보ID [--trace]', '원본과 검증 기록 대조'],
       ['consume', '--artifact 후보ID --consumer 프로젝트ID --doc 문서ID --field 필드경로', '검증된 필드 전달과 사용 이력 기록'],
       ['consumers', '[--doc 문서ID [--field 필드경로]] [--consumer 프로젝트ID] [--artifact 후보ID]', '필드별 소비 이력과 현재 영향 확인'],

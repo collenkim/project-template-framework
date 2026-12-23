@@ -116,6 +116,10 @@ project-docs verify --artifact 새후보ID --affected --baseline 기준선ID
 
 ### 소비 프로젝트에서 필드 읽기
 
+`project-docs capabilities`로 문서 프로젝트를 열기 전에 지원 버전을 확인할 수 있습니다. 응답은 `project-docs.capabilities` 형식 1이며 `commands.consumers.responseVersions`에 1이 포함됩니다. `consumers` 결과의 `schema`는 `project-docs.consumers`, `schemaVersion`은 1입니다.
+
+이전 계획이 소비한 값을 확인할 때는 `consumers`의 `history`에서 **해당 계획이 사용한 전달 ID**(`run`)를 찾으세요. 더 최근에 같은 필드를 다시 읽으면 이전 기록은 `latest: false`가 됩니다. 그 기록의 `state`를 확인해야 이전 계획의 영향을 알 수 있습니다. 후보 필터로 필요한 이력이 빠지면 필터를 빼고 조회하세요.
+
 소비 도구가 원본 저장소에서 다음 명령을 실행해 반환한 JSON의 `value`를 사용하고 `record.run`을 작업 기록에 남깁니다. `--consumer`는 호출자가 지정하는 고정 프로젝트 ID입니다.
 
 ```sh

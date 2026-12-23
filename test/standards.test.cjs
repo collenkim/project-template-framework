@@ -143,7 +143,14 @@ test('소비 기록은 필드별 버전을 지키고 서명 위조와 미검증 
   const save = rule => doc('policy', 'Returns', { rule })
   write('docs.yaml', { ...read('docs.yaml'), ruleFields: ['includeLastDay'] })
   const args = ['--doc', 'Returns', '--field', 'rule.days']
-  const empty = ok('consumers', ...args).impact
+  const caps = ok('capabilities')
+  assert.equal(caps.schema, 'project-docs.capabilities')
+  assert.equal(caps.schemaVersion, 1)
+  const report = ok('consumers', ...args)
+  assert.equal(report.schema, 'project-docs.consumers')
+  assert.equal(report.schemaVersion, 1)
+  assert.deepEqual(caps.commands.consumers.responseVersions, [report.schemaVersion])
+  const empty = report.impact
   assert.equal(empty.decision, 'NO_CURRENT_RECORD')
   assert.deepEqual(empty.fields, [])
   const record = (id, consumer) => ok('consume', '--consumer', consumer, '--artifact', id, ...args).record

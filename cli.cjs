@@ -5,6 +5,7 @@ const { exists, write, uid } = require('./src/shared/base.cjs')
 async function main() {
   const { cmd, opt, destination } = parse(process.argv.slice(2))
   if (cmd === 'help') return help()
+  if (cmd === 'capabilities') return require('./src/project/consumption.cjs').capabilities
   if (cmd === 'init') return require('./src/project/initialize.cjs').init(destination, opt)
   if (opt.task || opt.isolated || opt.action === 'list' || cmd === 'conflicts')
     return require('./src/tasks/manage.cjs').run(cmd, opt)

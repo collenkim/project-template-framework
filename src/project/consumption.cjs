@@ -5,6 +5,11 @@ const { candidate } = require('../generation/site.cjs')
 const { verified } = require('../verification/runner.cjs')
 const activity = require('../verification/activity.cjs')
 const publication = require('../publishing/publication.cjs')
+const schemaVersion = 1
+const capabilities = {
+  schema: 'project-docs.capabilities', schemaVersion: 1,
+  commands: { consumers: { responseVersions: [schemaVersion] } },
+}
 
 function fieldOf(docs, doc, field) {
   if (!Object.hasOwn(docs, doc)) return undefined
@@ -113,6 +118,7 @@ function consumers(opt) {
   }
   const incomplete = error || history.some(r => r.state === 'UNKNOWN')
   if (incomplete) process.exitCode = 1
-  return { status: incomplete ? 'NOT_RUN' : 'PASS', error, affectedConsumers: [...affected].sort(), impact: impactOf(history), history }
+  return { schema: 'project-docs.consumers', schemaVersion, status: incomplete ? 'NOT_RUN' : 'PASS',
+    error, affectedConsumers: [...affected].sort(), impact: impactOf(history), history }
 }
-module.exports = { consume, consumers }
+module.exports = { consume, consumers, capabilities }
