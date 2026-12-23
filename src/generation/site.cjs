@@ -12,16 +12,25 @@ const {
   esc,
 } = require('../shared/base.cjs')
 const { pre, page, ui } = require('./layout.cjs')
-function render(m) {
+function render(m, reuse) {
   const out = {},
     data = {},
     cards = [],
     search = []
   const link = (id) => '<a href="' + id + '.html">' + esc(m.docs[id].title) + ' · ' + id + '</a>'
-  for (const id of m.sorted) {
+  function renderDocument(id, tasks) {
     const d = m.docs[id],
       r = m.registry[id],
       deps = Object.fromEntries(m.graph[id].map((k) => [k, data[k]]))
+    if (reuse?.ids.has(id)) {
+      for (const name of r.outputs) {
+        const bytes = fs.readFileSync(safe(reuse.root + '/' + name))
+        ok(sha(bytes) === reuse.files[name], 'FILES', name, reuse.files[name], sha(bytes))
+        out[name] = bytes.toString('utf8')
+      }
+      data[id] = JSON.parse(out[id + '.json'])
+      return
+    }
     const generated = r.grants ? { grants: r.grants } : {},
       parts = []
     for (const { code } of m.plugins) {
@@ -40,11 +49,6 @@ function render(m) {
       }
     }
     data[id] = { ...d, generated }
-    const tasks = Object.values(m.conditions).filter(
-      (t) =>
-        t.refs.some((x) => x.split('#')[0] === id) ||
-        m.c.tasks?.some((item) => item.id === t.task && [item.flow, item.scenario].includes(id)),
-    )
     const content =
       (m.c.profile
         ? '<article><p>' +
@@ -101,6 +105,17 @@ function render(m) {
         r.outputs.map((f) => '<a href="' + esc(f) + '">' + esc(f) + '</a>').join(' ') +
         '</p></article>',
     )
+    out[id + '.json'] = JSON.stringify(data[id], null, 2)
+  }
+  for (const id of m.sorted) {
+    const d = m.docs[id],
+      r = m.registry[id]
+    const tasks = Object.values(m.conditions).filter(
+      (t) =>
+        t.refs.some((x) => x.split('#')[0] === id) ||
+        m.c.tasks?.some((item) => item.id === t.task && [item.flow, item.scenario].includes(id)),
+    )
+    renderDocument(id, tasks)
     search.push({
       id,
       title: d.title,
@@ -108,7 +123,6 @@ function render(m) {
       text: JSON.stringify(data[id]),
       tasks: tasks.map((t) => t.task),
     })
-    out[id + '.json'] = JSON.stringify(data[id], null, 2)
     for (const k of r.outputs) ok(typeof out[k] === 'string', 'MISSING_OUTPUT', id, k, '없음')
     cards.push(
       '<article data-id="' +
@@ -184,8 +198,26 @@ function snapshot(m, outputs) {
     files: outputs,
   }
 }
-function build(m) {
-  const out = render(m),
+function preserved(m, opt) {
+  ok(/^[a-f0-9]{24}$/.test(opt.from), 'BLOCKED', '--from', '기준 후보 ID', opt.from)
+  const dir = safe('dist/candidates/' + opt.from)
+  const file = safe(dir + '/manifest.json')
+  ok(exists(file), 'BLOCKED', '--from', '보존할 기준 후보', opt.from)
+  const a = json(file)
+  ok(sha(a).slice(0, 24) === opt.from, 'BLOCKED', file, '기준 후보 지문 일치', opt.from)
+  const plan = require('./impact.cjs').impact(m, opt, null, a)
+  ok(
+    !plan.fullGeneration,
+    'BLOCKED',
+    'build --affected',
+    '같은 프로젝트의 기준 후보와 부분 생성 범위',
+    plan.reasons.length ? plan.reasons : ['전체 생성으로 확대'],
+  )
+  return { root: dir + '/site', files: a.files, ids: new Set(plan.preserved) }
+}
+function build(m, opt = {}) {
+  const reuse = opt.affected ? preserved(m, opt) : null
+  const out = render(m, reuse),
     files = Object.fromEntries(
       Object.keys(out)
         .sort()
@@ -205,7 +237,7 @@ function build(m) {
   }
   candidate(id, m)
   require('../storage/inventory.cjs').built(id, dir, fresh)
-  return { id, dir, files }
+  return { id, dir, files, ...(reuse ? { preserved: [...reuse.ids] } : {}) }
 }
 function candidate(id, m) {
   ok(/^[a-f0-9]{24}$/.test(id), 'ARTIFACT', '--artifact', '후보 ID', id)
@@ -245,6 +277,8 @@ function report(dir, title, obj, back) {
     preserved: '유지',
     actual: '생성 결과 차이',
     planned: '생성 예정',
+    fullGeneration: '전체 생성 필요',
+    fullVerification: '전체 검사 필요',
     base: '비교 기준',
     changes: '필드 차이',
     excluded: '제외',

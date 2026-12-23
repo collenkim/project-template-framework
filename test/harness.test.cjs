@@ -223,3 +223,15 @@ test('화면 폭 또는 필수 동작을 건너뛰면 인계 불가', () => {
     }
   assert.equal(verifyViews(spec, m, events).length, 4)
 })
+test('단일 동작에서도 다른 버튼과 미지정 클릭은 증거가 되지 않는다', () => {
+  const { verifyViews } = require('../src/verification/views.cjs')
+  const { ui } = require('../src/generation/layout.cjs')
+  const spec = { handoff: true, documents: ['V'] }
+  const m = { docs: { V: { kind: 'view', actions: { save: '저장' } } }, config: { widths: [1440] } }
+  const click = (action) => verifyViews(spec, m, [{ id: 'V', width: 1440, action }])
+  for (const action of [null, '', 'cancel']) assert.throws(() => click(action), { code: 'VIEW_NOT_RUN' })
+  assert.equal(click('save').length, 1)
+  const html = ui({ options: [], rows: [], dialog: '저장', confirmAction: 'save' })
+  assert.match(html, /value="ok" data-doc-action="save"/)
+  assert.equal(html.match(/data-doc-action=/g).length, 1)
+})

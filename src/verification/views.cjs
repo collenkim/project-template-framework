@@ -20,7 +20,7 @@ async function observe(page, events) {
       'click',
       (e) => {
         if (!e.isTrusted) return
-        const control = e.target.closest('[data-doc-action],.sample a,.sample button')
+        const control = e.target.closest('[data-doc-action]')
         if (control)
           window.__projectDocsClick(
             location.pathname.split('/').pop(),
@@ -35,13 +35,12 @@ async function observe(page, events) {
 function verifyViews(spec, manifest, events) {
   const expected = requirements(spec, manifest)
   for (const item of expected) {
-    const only = Object.keys(manifest.docs[item.id].actions).length === 1
     ok(
       events.some(
         (e) =>
           e.id === item.id &&
           (item.width === null || item.width === e.width) &&
-          (item.action === e.action || (!e.action && only)),
+          item.action === e.action,
       ),
       'VIEW_NOT_RUN',
       item.id,

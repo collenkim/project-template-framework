@@ -22,6 +22,7 @@ function config() {
     '프로젝트·src·유형·확장',
     c,
   )
+  require('./view-contract.cjs').configure(c)
   return c
 }
 const { requirements } = require('./conditions.cjs')

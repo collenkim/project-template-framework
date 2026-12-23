@@ -82,7 +82,7 @@ module.exports = async (cmd, opt) => {
     const release = require('../storage/cleanup.cjs').guard(false)
     let out
     try {
-      out = build(m)
+      out = build(m, opt)
     } finally {
       release()
     }

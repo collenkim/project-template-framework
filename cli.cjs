@@ -36,7 +36,7 @@ main()
   })
   .catch((e) => {
     const error = {
-      status: 'FAIL',
+      status: e.code === 'BLOCKED' ? 'BLOCKED' : 'FAIL',
       code: e.code || 'ERROR',
       message: '처리 실패 · ' + e.message,
       location: e.location,

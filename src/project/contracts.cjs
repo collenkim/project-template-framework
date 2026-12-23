@@ -137,7 +137,14 @@ function validate(d, at, fields) {
       )
     }
   }
-  if (k === 'view') ok(nonempty(d.actions), 'ACTIONS', at + '.actions', '화면 동작 맵', d.actions)
+  if (k === 'view')
+    ok(
+      nonempty(d.actions) && Object.keys(d.actions).every(text),
+      'ACTIONS',
+      at + '.actions',
+      '화면 동작 맵',
+      d.actions,
+    )
 }
 function compareApi(d, actual) {
   api(actual.operations, d.file)

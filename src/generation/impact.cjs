@@ -79,12 +79,21 @@ function fromGit(base, m) {
     incomplete: sha(l.extensions) !== sha(m.l.extensions),
   }
 }
-function impact(m, opt) {
-  const b = snap(m),
+function expandChecks(m, targets) {
+  const checks = new Set([...targets, ...(m.c.review || ['structure'])])
+  for (const id of checks) {
+    ok(m.checks[id] && m.active(id), 'UNKNOWN_CHECK', '선행 검사', '활성 검사', id)
+    for (const dep of m.checks[id].after) checks.add(dep)
+  }
+  return m.sequence.filter((id) => checks.has(id))
+}
+function impact(m, opt, outputs, previous) {
+  const b = outputs === undefined ? snap(m) : snapshot(m, outputs),
     reasons = []
   let a
   try {
-    if (opt.base) a = fromGit(opt.base, m)
+    if (previous) a = previous
+    else if (opt.base) a = fromGit(opt.base, m)
     else {
       ok(/^[a-f0-9]{24}$/.test(opt.baseline), 'BASE', '기준', '기준선 ID', opt.baseline)
       a = json(safe('history/base/' + opt.baseline + '.json'))
@@ -151,7 +160,30 @@ function impact(m, opt) {
       components.some((f) => f !== 'ui/filter.js' || b.registry[k].uses.includes('filter')),
   )
   const touched = new Set([...modified, ...direct, ...indirect, ...ui])
-  const selected = m.sequence.filter(
+  // 링크 제목과 역참조 목록도 문서 HTML에 포함된다.
+  if (a.registry)
+    for (const id of m.sorted) {
+      if (
+        sha(a.registry[id] || {}) !== sha(b.registry[id]) ||
+        [...b.registry[id].refs.map((r) => r.to.split('#')[0]), ...b.registry[id].consumers].some(
+          (k) => a.docs[k]?.title !== b.docs[k]?.title,
+        )
+      ) touched.add(id)
+    }
+  const actual = a.files && b.files ? diff(a.files, b.files) : null
+  const planned = [...new Set([
+    'index.html',
+    'search.json',
+    ...[...touched].flatMap((k) => [
+      ...(a.registry?.[k]?.outputs || []),
+      ...(b.registry[k]?.outputs || []),
+    ]),
+  ])]
+  if (ui.length || !!a.files?.['filter.js'] !== m.sorted.some((id) => b.docs[id].kind === 'view'))
+    planned.push('filter.js')
+  const incidental = actual?.filter((f) => !planned.includes(f)) || []
+  if (incidental.length) reasons.push('예상 범위 밖의 산출물 변경 · ' + incidental.join(', '))
+  const targets = m.sequence.filter(
     (k) =>
       m.active(k) &&
       (reasons.length ||
@@ -166,9 +198,11 @@ function impact(m, opt) {
         ) ||
         m.checks[k].documents.some((x) => touched.has(x))),
   )
+  const selected = expandChecks(m, targets)
+  const preserved = Object.keys(b.docs).filter((k) => !touched.has(k))
   const result = {
     project: b.project,
-    base: a.commit || opt.baseline,
+    base: opt.from || a.commit || opt.baseline,
     files,
     changes: fields(a.docs, b.docs),
     modified,
@@ -179,10 +213,12 @@ function impact(m, opt) {
     current: b.graph,
     components,
     ui,
-    preserved: Object.keys(b.docs).filter((k) => !touched.has(k)),
-    planned: [...touched].flatMap((k) => b.registry[k]?.outputs || []),
-    actual: a.files ? diff(a.files, b.files) : null,
-    incidental: a.files ? diff(a.files, b.files).filter((f) => !touched.has(f.split('.')[0])) : [],
+    preserved,
+    fullGeneration: reasons.length > 0 || !preserved.length,
+    fullVerification: selected.length === m.sequence.filter(m.active).length,
+    planned,
+    actual,
+    incidental,
     selected,
     reasons,
     excluded: m.sequence.filter((i) => !selected.includes(i)),
@@ -194,4 +230,4 @@ function impact(m, opt) {
   report('review/impact', '변경 영향 · 원본과 소비 경로', result)
   return result
 }
-module.exports = { impact, baseline }
+module.exports = { impact, baseline, expandChecks }

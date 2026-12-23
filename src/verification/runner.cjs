@@ -189,7 +189,7 @@ async function verify(m, opt) {
     a = candidate(artifact, m),
     run = uid(),
     dir = 'history/' + run,
-    { partial, ids } = plan(m, opt)
+    { partial, ids } = plan(m, opt, a.files)
   const environment = env(),
     started = now(),
     rows = {},
@@ -216,6 +216,9 @@ async function verify(m, opt) {
         )
           return { ...prior, mode: 'REUSED' }
       } catch {}
+    // 새 실행이 실패하거나 중단되면 이전 성공을 다시 선택하지 않는다.
+    fs.rmSync(safe(f), { force: true })
+    fs.rmSync(safe(f + '.sha256'), { force: true })
     const r = await execute(m, a, run, id, 'dist/candidates/' + artifact + '/site', key)
     if (
       r.status === 'PASS' &&
@@ -308,7 +311,8 @@ async function verify(m, opt) {
     '../../dist/candidates/' + artifact + '/site/index.html',
   )
   require('../storage/inventory.cjs').evidence(obj)
-  if (!partial) {
+  // 부분 성공은 게시 자격을 만들지 않으며, 새 실패는 이전 자격도 무효화한다.
+  if (!partial || status !== 'PASS') {
     const ref = 'history/verified/' + artifact + '.json'
     const receipt = trust.signed('verified/' + artifact, { run, hash: sha(obj) })
     trust.atomic(ref, receipt)

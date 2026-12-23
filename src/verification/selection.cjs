@@ -1,20 +1,21 @@
 const { ok } = require('../shared/base.cjs')
-const { impact } = require('../generation/impact.cjs')
-function plan(m, opt) {
+const { impact, expandChecks } = require('../generation/impact.cjs')
+function plan(m, opt, outputs) {
   const all = m.sequence.filter(m.active),
     partial = !!(opt.scenario || opt.affected)
   const requested = opt.scenario ? [opt.scenario] : []
   for (const id of requested) ok(all.includes(id), 'UNKNOWN_CHECK', '--scenario', all, id)
-  const selected = new Set([
-    ...requested,
-    ...(opt.affected ? impact(m, opt).selected : []),
-    ...(partial ? m.c.review || ['structure'] : all),
-  ])
-  for (const id of selected) {
-    ok(all.includes(id), 'UNKNOWN_CHECK', '선행 검사', all, id)
-    m.checks[id].after.forEach((dep) => selected.add(dep))
-  }
-  return { partial, ids: m.sequence.filter((id) => selected.has(id)) }
+  const changes = opt.affected ? impact(m, opt, outputs) : null
+  const ids = expandChecks(m, partial ? [...requested, ...(changes?.selected || [])] : all)
+  if (changes)
+    ok(
+      !changes.reasons.length && ids.length < all.length,
+      'BLOCKED',
+      'verify --affected',
+      '기준선과 변경 범위를 확인하거나 --scenario로 검사 지정',
+      { reasons: changes.reasons.length ? changes.reasons : ['선행 포함 전체 검사로 확대'], ids },
+    )
+  return { partial, ids }
 }
 function overlaps(a, b) {
   const x = a.output.toLowerCase() + '/',

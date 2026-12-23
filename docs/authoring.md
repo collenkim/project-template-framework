@@ -124,6 +124,18 @@ expected: {afterSave: 7}
 
 예를 들어 `bindings: {name: {source: input, field: Item#fields.name}}`은 요청의 name을 저장 필드에 대응시킵니다. 명시한 연결을 기준으로 검사하고 변경 영향을 계산합니다. 문장 속의 암묵적인 관계는 작성자가 확인하고 구조화합니다.
 
+서비스 간 조회는 `via`에 지정한 GET의 2xx 응답에서 같은 이름의 필드를 찾습니다. 응답 이름이 다르면 `viaField`에 적습니다. 자료형은 저장 필드와 일치해야 합니다. 응답에 필드명만 나열했다면 제공자의 bindings에 같은 저장 필드를 연결합니다. 제한된 조회는 소비 호출의 permission과 대조합니다. 별도 조회 권한을 쓰면 `viaPermission`에 등록된 권한을 명시합니다. 이 검사는 설계상의 권한 참조를 확인하며 실서비스의 권한 부여 여부는 런타임에서 확인합니다.
+
+```yaml
+bindings:
+  itemName:
+    source: lookup
+    field: Item#fields.name
+    via: CatalogApi#operations.find
+    viaField: name
+    viaPermission: Access#permissions.read
+```
+
 ## 구조 검사
 
 - rule은 비어 있지 않은 맵입니다. schema.json의 ruleFields 외에 필요한 키는 docs.yaml 또는 확장 manifest의 ruleFields에 추가합니다. 중첩 속성은 부모와 자식 경로를 함께 등록합니다. 예를 들어 `ruleFields: [window, window.offset]`입니다. 키 소유권은 검토 대상입니다.
@@ -131,4 +143,27 @@ expected: {afterSave: 7}
 - 프로필에서는 모든 응답 코드의 examples와 입력이 있는 호출의 requestExample을 작성합니다. 경로 변수 이름은 pathParams 배열에 둡니다. 같은 제공자의 메서드와 경로가 같으면 변수 이름이 달라도 중복입니다. operationId는 프로젝트에서 고유합니다.
 - 예시 검사 범위는 필드 목록, 필드별 자료형, string·boolean·number·integer·null, object의 properties와 required, array의 items, nullable, enum, 최소·최대 길이와 숫자 범위입니다. 전문 형식이나 도메인 규칙은 확장 검사로 보완합니다.
 - entity의 stored 목록을 기준으로 creatable·readable이 부분집합인지 검사합니다. 흐름의 시작점에서 모든 단계에 도달할 수 있고 각 단계에서 종료점으로 갈 수 있어야 합니다. 예를 들어 `start: open`, `transitions: {open: [done], done: []}`은 nodes의 open과 done을 연결합니다.
-- View의 actions는 동작 ID별 맵입니다. handoff 검사의 documents에 담당 화면을 명시합니다. 각 동작을 수행할 요소에 `data-doc-action="동작ID"`를 붙입니다. 단일 동작의 기존 공통 화면은 .sample 안의 링크 또는 버튼 클릭도 인식합니다. docs.yaml의 widths마다 실제 클릭이 있어야 하고, 결과 상태는 프로젝트 검사에서 따로 단언합니다.
+- View의 actions는 동작 ID별 맵입니다. handoff 검사의 documents에 담당 화면을 명시합니다. 단일 동작도 해당 요소에 `data-doc-action="동작ID"`를 붙입니다. 공통 ui 함수에서는 행 링크의 `action`, 팝업의 `openAction`·`closeAction`·`confirmAction`을 지정합니다. 예를 들어 저장 확정 버튼에만 `confirmAction: 'save'`를 지정하면 돌아가기 클릭은 저장 증거에 포함되지 않습니다. docs.yaml의 widths마다 실제 클릭이 있어야 하고, 결과 상태는 프로젝트 검사에서 따로 단언합니다.
+
+## 화면 검증 설정
+
+프로젝트의 `docs.yaml`에 필요한 규칙을 선택해 추가합니다.
+
+```yaml
+viewContract:
+  pcOnly: true
+  requireTrace: true
+  workspaceField: workspace_id
+```
+
+`pcOnly`는 화면 폭을 1440, 1280, 1100, 1024px로 설정합니다. 기존 `widths`를 직접 지정하면 네 폭을 모두 포함하고 추가 폭은 1024px 이상이어야 합니다. 검사에서 `manifest.config.widths`를 순회해 각 폭에서 동작을 수행합니다.
+
+`requireTrace`를 켜면 각 동작에 대해 `level: screen`인 활성 조건의 trace에 policy, field, operation, node, action이 모두 필요합니다. 해당 저장 필드를 같은 화면의 fixtures에 포함합니다. 아래는 `Record#fields.days`를 사용하는 화면 원본의 일부입니다.
+
+```yaml
+fixtures:
+  - entity: Record
+    values: {days: 7, workspace_id: 10}
+```
+
+`viewContract`를 설정하면 fixtures의 저장 필드 이름, 필수 여부, JSON 자료형, 범위와 조회 가능한 값을 검사합니다. references 대상 값도 같은 화면의 가상 데이터에 있어야 합니다. `workspaceField`가 정의된 Entity의 행은 같은 공간 값을 사용합니다. 화면 계산값은 저장 필드와 분리하고 계산 근거를 정책에 연결합니다.

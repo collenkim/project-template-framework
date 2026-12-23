@@ -281,4 +281,4 @@ function review(c, docs, templateVersion) {
   }
   return warnings
 }
-module.exports = { review, text, map, unique, own, typeOf, example }
+module.exports = { review, text, map, unique, own, typeOf, example, types }

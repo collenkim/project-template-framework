@@ -475,6 +475,111 @@ test('다른 서비스 소유 데이터는 해당 서비스의 읽기 계약으�
   assert.equal(bad('validate').code, 'SERVICE_LOOKUP')
   save({ source: 'lookup', via: 'CatalogApi#operations.find' })
   assert.ok(ok('context', '--doc', 'CatalogApi').direct.includes('DeskApi'))
+  const remote = (extra) =>
+    doc('api-docs', 'CatalogApi', { provider: 'Catalog', operations: { find: { ...get, ...extra } } })
+  remote({ responses: { 200: { count: 'integer' } }, examples: { 200: { count: 1 } } })
+  assert.equal(bad('validate').code, 'LOOKUP_FIELD')
+  remote({ responses: { 200: { name: 'integer' } }, examples: { 200: { name: 1 } } })
+  assert.equal(bad('validate').code, 'LOOKUP_TYPE')
+  doc('permission', 'Access', {
+    resources: { items: ['read'] },
+    permissions: { read: { resource: 'items', action: 'read' } },
+    roles: { reader: { permissions: ['read'] } },
+  })
+  const permission = 'Access#permissions.read'
+  remote({ public: false, permission })
+  assert.equal(bad('validate').code, 'LOOKUP_PERMISSION')
+  save({ source: 'lookup', via: 'CatalogApi#operations.find', viaPermission: permission })
+  ok('validate')
+})
+
+test('실패 후 이전 캐시와 게시 자격을 무효화하고 새 성공부터 재사용한다', (t) => {
+  const { ok, bad, read, write } = fixture(t, 'basic')
+  write('docs.yaml', { ...read('docs.yaml'), extensions: ['./extensions/sample'] })
+  write('extensions/sample/manifest.json', {
+    id: 'sample', version: '1.0.0', compatible: '1.x', schemas: {},
+    checks: {
+      probe: { script: 'tests/probe.cjs', args: [], inputs: ['src/policy'], output: 'probe' },
+    },
+  })
+  write('extensions/sample/index.cjs', 'module.exports={}')
+  write('tests/probe.cjs', `module.exports=({read})=>{
+    if(read('dist/availability')!=='online')throw Error('offline')
+    return {status:'PASS',observed:{connected:true}}
+  }`)
+  write('dist/availability', 'online')
+  ok('lock')
+  const args = ['verify', '--artifact', ok('build').id]
+  ok(...args, '--fresh')
+  const partial = [...args, '--scenario', 'probe']
+  assert.equal(ok(...partial).rows.probe, 'REUSED')
+  write('dist/availability', 'offline')
+  assert.equal(bad(...partial, '--fresh').rows.probe.code, 'SCRIPT_EXIT')
+  assert.equal(bad('status', '--artifact', args[2]).status, 'NOT_RUN')
+  assert.equal(bad(...partial).rows.probe.code, 'SCRIPT_EXIT')
+  write('dist/availability', 'online')
+  assert.equal(ok(...partial).rows.probe, 'EXECUTED')
+  assert.equal(ok(...partial).rows.probe, 'REUSED')
+})
+
+test('부분 생성과 영향 검사는 기준선 오류와 전체 확대를 실행 전에 차단한다', (t) => {
+  const { ok, bad, doc, read, write, file } = fixture(t, 'basic')
+  const policy = (id, days) => doc('policy', id, { rule: { days } })
+  policy('A', 1)
+  policy('B', 2)
+  const base = ok('baseline').id
+  const first = ok('build').id
+  const build = ['build', '--affected', '--from', first]
+  policy('A', 3)
+  const next = ok(...build)
+  assert.deepEqual(next.preserved, ['B'])
+  const plan = ok('impact', '--baseline', base)
+  assert.equal(plan.fullGeneration, false)
+  assert.equal(plan.fullVerification, true)
+  assert.equal(next.id, ok('build').id)
+  const args = ['verify', '--artifact', next.id, '--affected', '--baseline']
+  for (const id of [base, '0'.repeat(24)]) {
+    const result = bad(...args, id)
+    assert.equal(result.status, 'BLOCKED')
+    assert.deepEqual(result.actual.ids, ['structure', 'links'])
+  }
+  assert.ok(!fs.existsSync(file('history/cache')))
+  const path = 'dist/candidates/' + first + '/site/B.json'
+  write(path, { ...read(path), title: 'changed' })
+  assert.equal(bad(...build).code, 'FILES')
+  policy('B', 4)
+  assert.equal(bad(...build).code, 'BLOCKED')
+  assert.equal(bad('build', '--affected', '--from', '0'.repeat(24)).code, 'BLOCKED')
+  assert.equal(bad('verify', '--artifact', next.id, '--baseline', base).code, 'ARGUMENT')
+})
+
+test('영향 없는 문서와 검사는 유지하고 연결된 검사만 실행한다', (t) => {
+  const { ok, bad, doc, read, write } = fixture(t, 'basic')
+  write('docs.yaml', { ...read('docs.yaml'), extensions: ['./extensions/sample'] })
+  const check = (id) => ({
+    documents: [id], script: 'tests/check.cjs', args: [id], inputs: ['src/policy'], output: id,
+  })
+  write('extensions/sample/manifest.json', {
+    id: 'sample', version: '1.0.0', compatible: '1.x', schemas: {},
+    checks: { first: check('A'), second: check('B') },
+  })
+  write('extensions/sample/index.cjs', 'module.exports={}')
+  write('tests/check.cjs', "module.exports=({args})=>({status:'PASS',observed:{args}})")
+  ok('lock')
+  doc('policy', 'A', { rule: { days: 1 } })
+  doc('policy', 'B', { rule: { days: 2 } })
+  const base = ok('baseline').id
+  const prior = ok('build').id
+  doc('policy', 'A', { rule: { days: 3 } })
+  const id = ok('build', '--affected', '--from', prior).id
+  assert.equal(ok('impact', '--baseline', base).fullVerification, false)
+  const args = ['verify', '--artifact', id, '--affected', '--baseline', base]
+  const part = ok(...args)
+  assert.equal(part.scope, 'partial')
+  assert.equal(part.rows.first, 'EXECUTED')
+  assert.equal(part.rows.second, undefined)
+  assert.equal(bad(...args, '--scenario', 'second').code, 'BLOCKED')
+  assert.equal(bad('status', '--artifact', id).status, 'NOT_RUN')
 })
 
 test('화면 진입 권한과 동작 권한을 각각 확인하고 인계 검사를 요구한다', (t) => {
@@ -656,6 +761,51 @@ test('동일 권한의 다른 API로 바꾼 화면과 흐름, 다른 정책에 �
   const impact = ok('impact', '--baseline', base)
   assert.ok(impact.selected.includes('clicks'))
   assert.ok(impact.indirect.includes('Edit'))
+  c.viewContract = { requireTrace: true, pcOnly: true, workspaceField: 'space' }
+  write('docs.yaml', c)
+  assert.equal(bad('validate').code, 'FIXTURE_TRACE')
+  const space = { type: 'integer', required: true }
+  doc('entity', 'Parent', { fields: { id: space, space } })
+  doc('entity', 'Record', {
+    fields: {
+      days: { type: 'integer', required: true, minimum: 1 },
+      state: { type: 'string', required: true, stored: ['active', 'hidden'], readable: ['active'] },
+      parent: { ...space, references: 'Parent#fields.id' },
+      space,
+    },
+  })
+  const display = (values, extra = {}) =>
+    doc('view', 'Edit', {
+      layout: 'detail', uses: [], actions: { save: { operation: save }, ...extra },
+      fixtures: [
+        { entity: 'Record', values },
+        { entity: 'Parent', values: { id: 4, space: 2 } },
+      ],
+    })
+  const row = { days: 3, state: 'active', space: 2, parent: 4 }
+  for (const [change, code] of [
+    [{ days: undefined }, 'FIXTURE_REQUIRED'],
+    [{ days: '3' }, 'FIXTURE_EXAMPLE_TYPE'],
+    [{ days: 0 }, 'FIXTURE_EXAMPLE_RANGE'],
+    [{ state: 'hidden' }, 'FIXTURE_ENUM'],
+    [{ space: 9 }, 'FIXTURE_SPACE'],
+    [{ parent: 99 }, 'FIXTURE_REFERENCE'],
+    [{ missing: true }, 'FIXTURE_FIELD'],
+  ]) {
+    display({ ...row, ...change })
+    assert.equal(bad('validate').code, code)
+  }
+  display(row, { remove: { operation: save } })
+  assert.equal(bad('validate').code, 'VIEW_TRACE')
+  display(row)
+  const id = ok('build').id
+  assert.deepEqual(read('dist/candidates/' + id + '/manifest.json').config.widths, [1440, 1280, 1100, 1024])
+  for (const widths of [[1440, 1024], [1440, 1280, 1100, 1024, 390]]) {
+    write('docs.yaml', { ...c, widths })
+    assert.equal(bad('validate').code, 'WIDTHS')
+  }
+  delete c.viewContract
+  write('docs.yaml', c)
   view(other)
   assert.equal(bad('build').code, 'TRACE_ACTION')
   view(save)

@@ -87,6 +87,21 @@ project-docs preview --artifact 후보ID
 
 부분 검사 성공은 게시 자격을 주지 않습니다. 전체 `verify`는 일치하는 성공 증거를 재사용할 수 있고, `--fresh`는 다시 실행합니다. `publish`는 후보를 재생성하거나 증거를 보충하지 않습니다.
 
+## 부분 생성과 검사
+
+편집 전의 `build` 결과에서 **기준후보ID**를, 같은 상태의 `baseline` 결과에서 **기준선ID**를 기록합니다. 후보는 이전 산출물을 제공하고 기준선은 변경 전 원본과 출력 지문을 제공합니다. 편집 후 다음 명령을 사용합니다.
+
+```sh
+project-docs impact --baseline 기준선ID
+project-docs build --affected --from 기준후보ID
+project-docs verify --artifact 새후보ID --affected --baseline 기준선ID
+```
+
+- `impact`의 `fullGeneration`과 `fullVerification`에서 생성과 검사가 각각 전체 범위인지 확인합니다. `selected`에는 검토 필수 검사와 선행 검사도 포함됩니다.
+- 부분 생성은 영향이 없는 문서의 파일 지문을 확인하고 기존 내용을 새 후보에 복사합니다. 변경된 문서와 소비 문서, 공통 색인은 다시 만듭니다. 보존할 문서가 없으면 중단합니다.
+- 기준선 불일치, 미등록 입력, 공통 설정 변경 등으로 범위를 확정할 수 없거나 해당 단계가 전체로 확대되면 `BLOCKED`로 종료합니다. `actual`과 `review/impact/index.html`에서 이유를 확인합니다. 검사 하나를 지정하려면 `verify --artifact 새후보ID --scenario 검사ID`를 사용합니다. 전체 작업이 허용된 경우에만 일반 `build` 또는 `verify --artifact 새후보ID`를 사용합니다.
+- 새 실행을 시작하면 같은 입력의 이전 성공 캐시를 지웁니다. 필수 단언을 모두 확인한 성공만 다시 저장합니다. 부분 검사에서 실패한 후보도 이전 게시 자격을 잃습니다. 수정 후 게시하려면 새 전체 검증이 필요합니다.
+
 ## 저장할 파일
 
 원본, 설정, 잠금, 결정 근거, 검사 코드와 기대값을 Git에서 관리합니다. 생성물과 검토·실행·보관 기록은 각각 `dist/`, `review/`, `history/`, `archive/` 아래에 있고 기본적으로 Git에서 제외됩니다. 보관본은 복구에 쓰이므로 게시 중인 프로젝트에서 임의로 삭제하지 마세요.

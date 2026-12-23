@@ -130,6 +130,41 @@ function boundValue(target, binding, name, shape, sample, input, at) {
   }
 }
 
+function lookupResponse(op, via, binding, name, target, at) {
+  const key = binding.viaField ?? name
+  ok(text(key), 'LOOKUP_FIELD', at, '조회 응답 필드', key)
+  ok(
+    via.public === true
+      ? !via.permission && binding.viaPermission === undefined
+      : text(via.permission) && via.permission === (binding.viaPermission ?? op.permission),
+    'LOOKUP_PERMISSION',
+    at,
+    via.permission ?? '공개 조회 선언',
+    binding.viaPermission ?? op.permission,
+  )
+  const source = via.bindings?.[key]
+  if (source) ok(source.field === binding.field, 'LOOKUP_FIELD', at, binding.field, source.field)
+  let found = false
+  for (const [code, shape] of Object.entries(via.responses || {})) {
+    if (!code.startsWith('2')) continue
+    const def = fields(shape)
+    if (!(Array.isArray(def) ? def.includes(key) : own(def, key))) continue
+    found = true
+    const type = Array.isArray(def) ? undefined : typeOf(def[key])
+    ok(
+      type === target.type || (type === undefined && source?.field === binding.field),
+      'LOOKUP_TYPE',
+      at + '.' + code,
+      target.type,
+      type,
+    )
+    boundValue(
+      target, { field: binding.field }, key, shape, via.examples?.[code], false, at + '.' + code,
+    )
+  }
+  ok(found, 'LOOKUP_FIELD', at, binding.via + '의 2xx 응답 필드', key)
+}
+
 // Keep data dependencies distinct from navigation. A foreign key can point back to the same entity.
 function references(d, config, approved) {
   const result = []
@@ -227,6 +262,9 @@ function references(d, config, approved) {
         if (b.source === 'computed')
           ok(b.policy, 'POLICY', at + '.' + location, '계산 근거 정책', b.policy)
         const via = b.via === undefined ? undefined : add(b.via, 'api-docs', location, 'operations')
+        if (b.viaField !== undefined || b.viaPermission !== undefined)
+          ok(b.via, 'SERVICE_LOOKUP', at + '.' + location, '조회 호출 via', b.via)
+        if (b.viaPermission !== undefined) permission(b.viaPermission, location + '.viaPermission')
         if (b.via !== undefined)
           ok(
             b.source === 'lookup' && (!via || via.method?.toUpperCase() === 'GET'),
@@ -285,11 +323,17 @@ function references(d, config, approved) {
             b.via,
           )
         }
+        if (via) lookupResponse(op, via, b, name, target, at + '.' + location)
       }
     }
   }
   if (d.kind === 'flow') for (const [id, a] of Object.entries(d.nodes)) action(a, 'nodes.' + id)
   if (d.kind === 'view') for (const [id, a] of Object.entries(d.actions)) action(a, 'actions.' + id)
+  if (d.kind === 'view' && config.viewContract && d.fixtures !== undefined) {
+    ok(Array.isArray(d.fixtures), 'FIXTURES', at, '가상 데이터 배열', d.fixtures)
+    for (const [i, row] of d.fixtures.entries())
+      add(row?.entity, 'entity', 'fixtures.' + i + '.entity')
+  }
   if (d.kind === 'ia' && d.routes !== undefined) {
     ok(map(d.routes), 'ROUTES', at, '경로별 화면', d.routes)
     for (const [path, route] of Object.entries(d.routes)) {

@@ -33,6 +33,8 @@ node cli.cjs init ../team-docs --profile integrated
 
 1.13.0부터 `project-docs dashboard` 실행 후 [검증 현황](docs/usage.md#검증-현황) 화면인 `review/index.html`을 열면 미작성·미연결·미검증·승인 대기를 담당자별로 확인할 수 있습니다. 원본 파일과 검증 사례를 보고 작업을 이어가려면 항목을 선택하세요.
 
+1.15.0부터 [부분 생성과 검사](docs/usage.md#부분-생성과-검사)가 전체 범위로 확대되면 실행 전에 중단합니다. 기존 화면은 단일 동작에도 `data-doc-action`을 지정하세요. [화면 검증 설정](docs/authoring.md#화면-검증-설정)에서 PC 필수 폭과 가상 데이터 검사를 선택할 수 있습니다.
+
 ## 빠른 시작
 
 ### 1. 준비하기

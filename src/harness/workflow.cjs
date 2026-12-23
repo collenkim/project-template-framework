@@ -213,7 +213,11 @@ async function dispatch(cmd, opt, execute) {
     out = await execute()
     return out
   } catch (e) {
-    out = { status: 'FAIL', code: e.code || 'ERROR', location: e.location }
+    out = {
+      status: e.code === 'BLOCKED' ? 'BLOCKED' : 'FAIL',
+      code: e.code || 'ERROR',
+      location: e.location,
+    }
     throw e
   } finally {
     record(t, s || {}, cmd, opt, out || {})

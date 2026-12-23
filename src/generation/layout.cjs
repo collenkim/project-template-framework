@@ -17,7 +17,8 @@ function page(project, title, body, back = 'index.html') {
     '</main></html>'
   )
 }
-function ui({ label, options, rows, dialog }) {
+function ui({ label, options, rows, dialog, openAction, confirmAction, closeAction }) {
+  const action = (id) => id ? ' data-doc-action="' + esc(id) + '"' : ''
   return (
     '<section class="sample"><small>가상 자료 · 업무 화면 예시</small><div class="bar"><label for="filter">' +
     esc(label) +
@@ -30,17 +31,21 @@ function ui({ label, options, rows, dialog }) {
           '<li data-value="' +
           esc(r.value) +
           '">' +
-          (r.href ? '<a href="' + esc(r.href) + '">' + esc(r.text) + '</a>' : esc(r.text)) +
+          (r.href ? '<a href="' + esc(r.href) + '"' + action(r.action) + '>' + esc(r.text) + '</a>' : esc(r.text)) +
           '</li>',
       )
       .join('') +
     '</ul><script src="filter.js"></script><script>attachFilter(document.querySelector("#filter"),document.querySelector("#rows"));document.querySelector("#filter").disabled=false</script>' +
     (dialog
-      ? '<button id="openDialog">' +
+      ? '<button id="openDialog"' + action(openAction) + '>' +
         esc(dialog) +
         '</button><dialog><h2>' +
         esc(dialog) +
-        '</h2><p>계속 진행할까요?</p><form method="dialog"><button value="close">돌아가기</button> <button value="ok">확인</button></form></dialog><output id="outcome"></output><script>{const b=document.querySelector("#openDialog"),d=document.querySelector("dialog");let y;b.onclick=()=>{y=scrollY;d.showModal()};d.onclose=()=>{b.focus({preventScroll:true});scrollTo(0,y);document.querySelector("#outcome").textContent=d.returnValue==="ok"?"처리 완료":""}}</script>'
+        '</h2><p>계속 진행할까요?</p><form method="dialog"><button value="close"' +
+        action(closeAction) +
+        '>돌아가기</button> <button value="ok"' +
+        action(confirmAction) +
+        '>확인</button></form></dialog><output id="outcome"></output><script>{const b=document.querySelector("#openDialog"),d=document.querySelector("dialog");let y;b.onclick=()=>{y=scrollY;d.showModal()};d.onclose=()=>{b.focus({preventScroll:true});scrollTo(0,y);document.querySelector("#outcome").textContent=d.returnValue==="ok"?"처리 완료":""}}</script>'
       : '') +
     '</section>'
   )

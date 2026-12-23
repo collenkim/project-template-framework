@@ -3,7 +3,7 @@ const { ok } = require('../shared/base.cjs')
 const definitions = {
   init: 'kinds template harness profile signed-cases',
   validate: '',
-  build: '',
+  build: 'affected from',
   baseline: '',
   impact: 'base baseline',
   verify: 'artifact fresh scenario affected base baseline',
@@ -98,7 +98,7 @@ const groups = [
         '빈 Git 프로젝트 만들기',
       ],
       ['validate', '', '원본과 참조 확인'],
-      ['build', '', '검토할 후보 만들기'],
+      ['build', '[--affected --from 기준후보ID]', '검토할 후보 만들기'],
     ],
   ],
   [
@@ -289,8 +289,12 @@ function parse(args) {
   }
   if (['verify', 'preview', 'status', 'publish'].includes(cmd) && !(cmd === 'publish' && opt.task))
     ok(opt.artifact, 'ARTIFACT', cmd, '--artifact 후보ID', '없음')
-  if (cmd === 'impact' || opt.affected)
+  if (cmd === 'build')
+    ok(!!opt.affected === !!opt.from, 'ARGUMENT', cmd, '--affected와 --from 함께 사용', opt)
+  else if (cmd === 'impact' || opt.affected)
     ok(opt.base || opt.baseline, 'BASE', cmd, '--base 또는 --baseline', '없음')
+  else if (cmd === 'verify' && (opt.base || opt.baseline))
+    ok(false, 'ARGUMENT', cmd, '기준선 사용 시 --affected 필요', opt)
   return { cmd, opt, destination: positionals[0] }
 }
 module.exports = { help, parse }

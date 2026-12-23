@@ -339,6 +339,7 @@ function model() {
     )
   }
   const conditions = require('./conditions.cjs').validate(c, approved, target, checks, active)
+  require('./view-contract.cjs').validate(c, approved, conditions)
   const result = {
     warnings,
     c,
