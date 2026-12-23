@@ -493,6 +493,46 @@ test('다른 서비스 소유 데이터는 해당 서비스의 읽기 계약으�
   ok('validate')
 })
 
+test('전체로 확대되는 시나리오를 미리 보고 중단된 후보의 자격을 보류한다', (t) => {
+  const { ok, bad, read, write, doc, file } = fixture(t, 'basic')
+  doc('policy', 'A', { rule: { days: 1 } })
+  const id = ok('build').id
+  const args = ['verify', '--artifact', id]
+  const status = ['status', '--artifact', id]
+  const links = [...args, '--scenario', 'links']
+  const preview = ok(...links, '--preview')
+  assert.equal(preview.fullSelection, true)
+  assert.deepEqual(preview.selection, { structure: '검토 필수', links: '명시 요청' })
+  assert.equal(bad(...links).code, 'BLOCKED')
+  assert.equal(bad(...args, '--allow-full').code, 'ARGUMENT')
+  const name = '.git/project-docs/verification/' + id
+  assert.equal(fs.existsSync(file(name + '.json')), false)
+  assert.equal(ok(...links, '--allow-full').grantsPublication, false)
+  assert.equal(bad(...status).code, 'UNVERIFIED')
+  const first = ok(...args)
+  const ref = ok(...status, '--trace')
+  assert.equal(ref.run, first.run)
+  assert.deepEqual(ref.traceability.targets['A#rule.days'], [])
+  assert.equal(ref.publication, null)
+  const state = read(name + '.json')
+  assert.equal(state.last.run, first.run)
+  const db = new (require('node:sqlite').DatabaseSync)(file(name + '.sqlite'))
+  try {
+    db.exec('BEGIN IMMEDIATE')
+    write(name + '.json', { ...state, active: { run: 'interrupted' } })
+    assert.equal(bad(...args).code, 'BUSY')
+    assert.equal(bad(...status).activity.active.run, 'interrupted')
+  } finally {
+    db.close()
+  }
+  assert.equal(bad(...status).activity.interrupted.run, 'interrupted')
+  ok(...args, '--scenario', 'structure')
+  assert.equal(bad(...status).code, 'UNFINISHED')
+  const completed = ok(...args)
+  assert.equal(completed.rows.links, 'EXECUTED')
+  assert.equal(ok(...status).run, completed.run)
+})
+
 test('실패 후 이전 캐시와 게시 자격을 무효화하고 새 성공부터 재사용한다', (t) => {
   const { ok, bad, read, write } = fixture(t, 'basic')
   write('docs.yaml', { ...read('docs.yaml'), extensions: ['./extensions/sample'] })

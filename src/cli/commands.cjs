@@ -4,12 +4,21 @@ const { build, candidate, report } = require('../generation/site.cjs')
 const { impact, baseline } = require('../generation/impact.cjs')
 const { verify, verified } = require('../verification/runner.cjs')
 const { refresh } = require('../storage/review.cjs')
-function current(id) {
+function current(id, trace) {
+  let activity
   try {
-    const m = model(),
-      a = candidate(id, m),
-      r = verified(m, id, a)
-    return { status: 'PASS', artifact: id, run: r.run }
+    const m = model()
+    const a = candidate(id, m)
+    activity = require('../verification/activity.cjs').inspect(id)
+    const r = verified(m, id, a)
+    const result = { status: 'PASS', artifact: id, run: r.run, activity }
+    if (trace) {
+      const { targets, traces, uncovered } = r.traceability
+      result.sourceCommit = a.commit || null
+      result.traceability = { targets, traces, uncovered }
+      result.publication = require('../publishing/publication.cjs').reference(id, r.run)
+    }
+    return result
   } catch (e) {
     return {
       status: ['STALE', 'LOCK', 'CASE_APPROVAL', 'FILES', 'MANIFEST', 'BROKEN_LINK'].includes(
@@ -18,6 +27,8 @@ function current(id) {
         ? 'STALE'
         : 'NOT_RUN',
       reason: e.message,
+      code: e.code,
+      activity,
     }
   }
 }
@@ -25,7 +36,7 @@ module.exports = async (cmd, opt) => {
   if (['publish', 'check-local', 'recover', 'adopt-local'].includes(cmd))
     return require('../publishing/publication.cjs').command(cmd, opt)
   if (cmd === 'status') {
-    const r = current(opt.artifact)
+    const r = current(opt.artifact, opt.trace)
     if (r.status !== 'PASS') process.exitCode = 1
     return r
   }
@@ -33,7 +44,7 @@ module.exports = async (cmd, opt) => {
   try {
     m = model()
   } catch (error) {
-    if (cmd === 'build' || cmd === 'verify') {
+    if (cmd === 'build' || (cmd === 'verify' && !opt.preview)) {
       try {
         refresh(require('../project/setup.cjs').config(), { error })
       } catch {
@@ -53,6 +64,7 @@ module.exports = async (cmd, opt) => {
   if (cmd === 'baseline') return baseline(m)
   if (cmd === 'impact') return impact(m, opt)
   if (cmd === 'verify') {
+    if (opt.preview) return verify(m, opt)
     const unlock = require('../storage/cleanup.cjs').guard(false)
     try {
       let result

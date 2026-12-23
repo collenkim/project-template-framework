@@ -314,7 +314,9 @@ function execute(t, cmd, opt) {
     return prepare(t)
   }
   const data = child(t.path, cmd, opt)
-  if (['handoff', 'feedback', 'scope', 'status'].includes(cmd)) return data
+  if (cmd === 'status' && opt.trace)
+    data.publication = require('../publishing/publication.cjs').reference(data.artifact, data.run)
+  if (['handoff', 'feedback', 'scope', 'status'].includes(cmd) || opt.preview) return data
   if (cmd === 'build') t.artifact = data.id
   if (cmd === 'verify') t.verification = data.run
   S.save(t)
@@ -338,7 +340,12 @@ function run(cmd, opt) {
         if (!['status', 'resume'].includes(opt.action)) delete t.error
         return execute(t, cmd, opt)
       } catch (e) {
-        if (e.code !== 'OWNER' && !S.terminal(t) && !['status', 'resume'].includes(opt.action)) {
+        if (
+          !(opt.preview && cmd === 'verify') &&
+          e.code !== 'OWNER' &&
+          !S.terminal(t) &&
+          !['status', 'resume'].includes(opt.action)
+        ) {
           t.error = { code: e.code, message: e.message, location: e.location }
           S.save(t)
         }

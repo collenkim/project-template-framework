@@ -227,7 +227,7 @@ function impact(m, opt, outputs, previous) {
       (k) => m.conditions[k].applicability !== 'excluded' && !m.checks[m.conditions[k].check],
     ),
   }
-  report('review/impact', '변경 영향 · 원본과 소비 경로', result)
+  if (!opt.preview) report('review/impact', '변경 영향 · 원본과 소비 경로', result)
   return result
 }
 module.exports = { impact, baseline, expandChecks }

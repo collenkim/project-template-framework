@@ -7,6 +7,12 @@ const { target, freeze, unpack, handoff } = require('./release.cjs')
 const state = 'dist/published.json',
   journal = 'dist/transaction.json'
 const revision = () => (exists(safe(state)) ? trust.load(state, 'publication') : null)
+function reference(id, verification) {
+  const current = revision()
+  if (!current) return null
+  const { run, artifact, commit, verify } = current
+  return { run, artifact, commit, verify, matches: artifact === id && verify === verification }
+}
 function clean(id) {
   const task = require('../harness/workflow.cjs')
   task.ensure(task.load(), 'publish')
@@ -120,6 +126,7 @@ function command(cmd, opt) {
   const run = uid(),
     rec = { cmd, run, started: now(), target, status: 'FAIL' }
   let release,
+    releaseCandidate,
     own = false
   try {
     if (cmd === 'publish') ok(opt.target === 'local', 'TARGET', '--target', 'local', opt.target)
@@ -179,8 +186,10 @@ function command(cmd, opt) {
               ok(result.v.run === opt.approvedRun, 'STALE', id, opt.approvedRun, result.v.run)
             return result
           }
-          const id = opt.artifact,
-            { m, a, v } = confirm(id)
+          const id = opt.artifact
+          const lock = () => require('../verification/activity.cjs').acquire(id)
+          releaseCandidate = source === '.' ? lock() : require('../tasks/store.cjs').inside(source, lock)
+          const { m, a, v } = confirm(id)
           Object.assign(rec, { artifact: id, project: m.c.project, verify: v.run })
           ok(!!prior === exists(safe(target)), 'PREVIOUS', target, '이전 기록과 일치', prior)
           if (prior) inspect(target, unpack(prior).manifest)
@@ -259,9 +268,10 @@ function command(cmd, opt) {
         if (fs.readdirSync(dir).length === 2) record({ ...entry, reportDigest: digest(dir) })
       }
     } finally {
-      if (release) release()
+      releaseCandidate?.()
+      release?.()
     }
   }
   return rec
 }
-module.exports = { command, acquire }
+module.exports = { command, acquire, reference }

@@ -206,6 +206,10 @@ async function dispatch(cmd, opt, execute) {
   const t = load()
   if (['context', 'task', 'feedback', 'scope', 'handoff'].includes(cmd)) return handle(cmd, opt, t)
   if (t?.state !== 'ACTIVE' || ['check-local', 'recover'].includes(cmd)) return execute()
+  if (cmd === 'verify' && opt.preview) {
+    ensure(t, cmd)
+    return execute()
+  }
   let s, out
   try {
     s = ensure(t, cmd)

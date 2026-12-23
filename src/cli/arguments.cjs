@@ -6,9 +6,9 @@ const definitions = {
   build: 'affected from',
   baseline: '',
   impact: 'base baseline',
-  verify: 'artifact fresh scenario affected base baseline',
+  verify: 'artifact fresh scenario affected base baseline preview allow-full',
   preview: 'artifact',
-  status: 'artifact',
+  status: 'artifact trace',
   publish: 'artifact target expected-publication reason approval',
   'check-local': '',
   recover: '',
@@ -108,11 +108,11 @@ const groups = [
       ['impact', '--base 브랜치 | --baseline 기준선ID', '변경과 영향 경로 비교'],
       [
         'verify',
-        '--artifact 후보ID [--fresh] [--scenario 검사ID] [--affected] [--base 브랜치 | --baseline 기준선ID]',
+        '--artifact 후보ID [--preview] [--fresh] [--scenario 검사ID [--allow-full]] [--affected] [--base 브랜치 | --baseline 기준선ID]',
         '지정한 후보 검사',
       ],
       ['preview', '--artifact 후보ID', '미리보기 시작'],
-      ['status', '--artifact 후보ID', '원본과 검증 기록 대조'],
+      ['status', '--artifact 후보ID [--trace]', '원본과 검증 기록 대조'],
     ],
   ],
   [
@@ -183,6 +183,8 @@ function parse(args) {
   const flags = new Set([
     'published',
     'fresh',
+    'allow-full',
+    'trace',
     'affected',
     'preview',
     'rollback',
@@ -289,6 +291,8 @@ function parse(args) {
   }
   if (['verify', 'preview', 'status', 'publish'].includes(cmd) && !(cmd === 'publish' && opt.task))
     ok(opt.artifact, 'ARTIFACT', cmd, '--artifact 후보ID', '없음')
+  if (opt['allow-full'])
+    ok(opt.scenario && !opt.affected, 'ARGUMENT', cmd, '--scenario 단독 지정 시 사용', opt)
   if (cmd === 'build')
     ok(!!opt.affected === !!opt.from, 'ARGUMENT', cmd, '--affected와 --from 함께 사용', opt)
   else if (cmd === 'impact' || opt.affected)

@@ -7,15 +7,33 @@ function plan(m, opt, outputs) {
   for (const id of requested) ok(all.includes(id), 'UNKNOWN_CHECK', '--scenario', all, id)
   const changes = opt.affected ? impact(m, opt, outputs) : null
   const ids = expandChecks(m, partial ? [...requested, ...(changes?.selected || [])] : all)
-  if (changes)
-    ok(
-      !changes.reasons.length && ids.length < all.length,
-      'BLOCKED',
-      'verify --affected',
-      '기준선과 변경 범위를 확인하거나 --scenario로 검사 지정',
-      { reasons: changes.reasons.length ? changes.reasons : ['선행 포함 전체 검사로 확대'], ids },
-    )
-  return { partial, ids }
+  const fullSelection = ids.length === all.length
+  const reasons = [...(changes?.reasons || [])]
+  if (partial && fullSelection && (changes || (all.length > 1 && !opt['allow-full'])))
+    reasons.push('선행 포함 전체 검사로 확대')
+  const selection = Object.fromEntries(
+    ids.map((id) => [
+      id,
+      !partial
+        ? '게시 필수'
+        : requested.includes(id)
+          ? '명시 요청'
+          : (m.c.review || ['structure']).includes(id)
+            ? '검토 필수'
+            : changes?.selected.includes(id)
+              ? '영향 또는 선행'
+              : '선행',
+    ]),
+  )
+  const scope = { partial, requested, ids, selection, fullSelection, reasons }
+  ok(
+    opt.preview || !reasons.length,
+    'BLOCKED',
+    changes ? 'verify --affected' : 'verify --scenario',
+    changes ? '기준선과 변경 범위를 확인하거나 --scenario로 검사 지정' : '범위 확인 후 --allow-full 지정',
+    scope,
+  )
+  return scope
 }
 function overlaps(a, b) {
   const x = a.output.toLowerCase() + '/',

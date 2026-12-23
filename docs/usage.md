@@ -89,6 +89,10 @@ project-docs preview --artifact 후보ID
 
 ## 부분 생성과 검사
 
+`project-docs verify --artifact 후보ID --scenario 검사ID --preview`로 먼저 범위를 확인합니다. `requested`는 요청한 검사, `selection`은 실제 선택 이유, `fullSelection`은 활성 검사 전체가 포함되는지, `reasons`는 실행을 보류할 이유입니다. 미리보기는 검사를 시작하거나 검증 기록을 교체하지 않습니다.
+
+검사 하나에 필수·선행 검사를 더해 여러 활성 검사 전체가 선택되면 실행을 보류합니다. 전체 실행이 허용된 경우에만 같은 `--scenario` 명령에서 `--preview`를 빼고 `--allow-full`을 지정합니다. 이때도 `scope`는 partial이며 `grantsPublication`은 false입니다. `--affected`와 `--allow-full`은 함께 사용할 수 없습니다.
+
 편집 전의 `build` 결과에서 **기준후보ID**를, 같은 상태의 `baseline` 결과에서 **기준선ID**를 기록합니다. 후보는 이전 산출물을 제공하고 기준선은 변경 전 원본과 출력 지문을 제공합니다. 편집 후 다음 명령을 사용합니다.
 
 ```sh
@@ -101,6 +105,14 @@ project-docs verify --artifact 새후보ID --affected --baseline 기준선ID
 - 부분 생성은 영향이 없는 문서의 파일 지문을 확인하고 기존 내용을 새 후보에 복사합니다. 변경된 문서와 소비 문서, 공통 색인은 다시 만듭니다. 보존할 문서가 없으면 중단합니다.
 - 기준선 불일치, 미등록 입력, 공통 설정 변경 등으로 범위를 확정할 수 없거나 해당 단계가 전체로 확대되면 `BLOCKED`로 종료합니다. `actual`과 `review/impact/index.html`에서 이유를 확인합니다. 검사 하나를 지정하려면 `verify --artifact 새후보ID --scenario 검사ID`를 사용합니다. 전체 작업이 허용된 경우에만 일반 `build` 또는 `verify --artifact 새후보ID`를 사용합니다.
 - 새 실행을 시작하면 같은 입력의 이전 성공 캐시를 지웁니다. 필수 단언을 모두 확인한 성공만 다시 저장합니다. 부분 검사에서 실패한 후보도 이전 게시 자격을 잃습니다. 수정 후 게시하려면 새 전체 검증이 필요합니다.
+
+### 중단된 후보와 검증 근거 확인
+
+같은 후보의 검사와 게시는 동시에 진행할 수 없습니다. `status --artifact 후보ID`의 `activity`에서 마지막 완료(`last`), 진행 중(`active`), 중단(`interrupted`)을 구분합니다. 미완료 기록이 있으면 이전 전체 성공으로 게시할 수 없습니다. 부분 성공만으로는 보류를 해제하지 않습니다. 전체 검증 권한을 확인하고 같은 후보를 전체 검증하면 중단 전 캐시를 사용하지 않습니다.
+
+전체 검증이 유효한 후보는 `project-docs status --artifact 후보ID --trace`로 근거를 조회합니다. 예를 들어 `traceability.targets["ORDERS#operations.cancel"]`의 조건을 `traces[].condition`과 연결하면 참조 필드, 검사, 시험 사례, 증거 경로가 나옵니다. 빈 배열은 직접 확인한 조건이 없다는 뜻입니다.
+
+소비 프로젝트에서는 읽은 문서 ID와 필드, `sourceCommit`, 후보 `artifact`, 검증 `run`을 함께 기록합니다. `publication`은 현재 로컬 게시 기록이며 게시 전에는 null입니다. `publication.matches`가 true일 때만 `publication.run`을 이 검증의 게시 ID로 기록합니다. 원본 커밋이 없으면 커밋을 특정한 인계를 보류합니다. 실제 게시 경로 확인은 별도로 수행합니다.
 
 ## 저장할 파일
 

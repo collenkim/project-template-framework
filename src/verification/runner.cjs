@@ -18,6 +18,7 @@ const { model } = require('../project/model.cjs')
 const { candidate, report } = require('../generation/site.cjs')
 const { plan, overlaps, coverage, satisfied } = require('./selection.cjs')
 const trust = require('../shared/trust.cjs')
+const activity = require('./activity.cjs')
 function env() {
   let browser
   try {
@@ -187,11 +188,24 @@ async function execute(m, a, run, id, site, key) {
 async function verify(m, opt) {
   const artifact = opt.artifact,
     a = candidate(artifact, m),
-    run = uid(),
-    dir = 'history/' + run,
-    { partial, ids } = plan(m, opt, a.files)
+    scope = plan(m, opt, a.files)
+  if (opt.preview) return { status: 'PREVIEW', artifact, ...scope }
+  const release = activity.acquire(artifact)
+  try {
+    const run = uid()
+    const record = activity.begin(artifact, run, scope.partial)
+    const options = record.fresh ? { ...opt, fresh: true } : opt
+    const result = await executePlan(m, options, a, run, record.started, scope)
+    record.finish(result.status)
+    return result
+  } finally {
+    release()
+  }
+}
+async function executePlan(m, opt, a, run, started, { partial, ids, selection, fullSelection }) {
+  const artifact = opt.artifact,
+    dir = 'history/' + run
   const environment = env(),
-    started = now(),
     rows = {},
     running = new Map(),
     todo = new Set(ids)
@@ -264,19 +278,8 @@ async function verify(m, opt) {
   } catch {
     status = 'STALE'
   }
-  const selection = Object.fromEntries(
-    ids.map((k) => [
-      k,
-      !partial
-        ? '게시 필수'
-        : opt.scenario === k
-          ? '명시 요청'
-          : (m.c.review || ['structure']).includes(k)
-            ? '검토 필수'
-            : '영향 또는 선행',
-    ]),
-  )
   const obj = {
+    fullSelection,
     traceability: require('../project/traceability.cjs').summary(m, conditions),
     provenance: {
       source: m.hash,
@@ -327,6 +330,9 @@ async function verify(m, opt) {
     artifact,
     status,
     scope: obj.provenance.scope,
+    fullSelection,
+    selection,
+    grantsPublication: !partial && status === 'PASS',
     coverage: obj.traceability.byLevel,
     rows: Object.fromEntries(
       ids.map((id) => [id, rows[id].error || rows[id].mode || rows[id].reason]),
@@ -335,6 +341,7 @@ async function verify(m, opt) {
   }
 }
 function verified(m, id, a) {
+  activity.ensureFinished(id)
   const ref = 'history/verified/' + id + '.json'
   ok(exists(ref), 'UNVERIFIED', id, '전체 검사', '없음')
   const receipt = json(ref),
