@@ -63,6 +63,28 @@ function consume({ consumer, artifact, doc, field }) {
   }
 }
 
+// 소비 이력은 이전 값의 전달을 증명한다. 현재 검증 결과나 배포 상태로 해석하지 않는다.
+function impactOf(history) {
+  const actions = {
+    CHANGED: '현재 원본을 빌드·검증한 뒤 새 값을 받아 소비 프로젝트의 관련 테스트를 다시 실행하세요.',
+    REMOVED: '필드가 사라졌습니다. 대체 필드 또는 사용 중단을 결정한 뒤 소비 프로젝트를 다시 검증하세요.',
+    UNKNOWN: '원본 오류와 프로젝트 식별자를 확인한 뒤 영향을 다시 조회하세요.',
+    SAME: '전달한 값과 같습니다. 이 필드의 값 변경에 따른 재검증은 필요하지 않습니다.',
+  }
+  const fields = history.filter(r => r.latest).map(r => ({
+    consumer: r.consumer, project: r.project, doc: r.doc, field: r.field, run: r.run, state: r.state,
+    reverify: r.state === 'UNKNOWN' ? null : r.state !== 'SAME',
+    previousConditions: r.direct.map(c => c.condition), guidance: actions[r.state],
+  }))
+  const hasChanges = fields.some(f => f.reverify === true)
+  const unknown = fields.some(f => f.reverify === null)
+  const decision = !fields.length ? 'NO_CURRENT_RECORD' : unknown ? 'INCOMPLETE' : hasChanges ? 'REVERIFY' : 'UNCHANGED'
+  return { decision, fields, ...(fields.length ? {} : {
+    guidance: history.length ? '이전 전달 기록만 있습니다. 후보 필터를 빼고 최신 이력을 확인하세요.'
+      : '일치하는 전달 기록이 없습니다. 소비 프로젝트와 문서·필드 범위를 확인하세요.',
+  }) }
+}
+
 function consumers(opt) {
   const records = ledger('consumption')
   let current, error
@@ -91,6 +113,6 @@ function consumers(opt) {
   }
   const incomplete = error || history.some(r => r.state === 'UNKNOWN')
   if (incomplete) process.exitCode = 1
-  return { status: incomplete ? 'NOT_RUN' : 'PASS', error, affectedConsumers: [...affected].sort(), history }
+  return { status: incomplete ? 'NOT_RUN' : 'PASS', error, affectedConsumers: [...affected].sort(), impact: impactOf(history), history }
 }
 module.exports = { consume, consumers }

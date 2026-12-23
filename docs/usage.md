@@ -128,6 +128,15 @@ project-docs consumers --consumer orders --artifact 후보ID
 
 `consumers`는 현재 승인 필드와 전달 당시 값의 일치 여부를 SAME·CHANGED·REMOVED로 표시합니다. `affectedConsumers`에는 각 프로젝트가 필드별로 마지막에 읽은 값이 바뀌거나 사라진 경우만 넣습니다. 이전 버전도 `history`로 조회할 수 있습니다. 편집 오류로 원본을 판단할 수 없으면 UNKNOWN과 NOT_RUN을 반환합니다.
 
+`impact.fields`는 조회 범위에 포함된 최신 기록만 소비 프로젝트와 필드별로 보여 줍니다. `run`으로 전달 이력을 찾고 `guidance`에서 다음 조치를 확인합니다. `previousConditions`는 전달 당시의 직접 검증 조건입니다. 현재 검증 결과는 새로 확인해야 합니다.
+
+| `impact.decision` | 판단 방법 |
+|---|---|
+| REVERIFY | `reverify: true`인 필드가 바뀌거나 사라졌습니다. 변경 시 새 값을 받아 관련 테스트를 실행하고, 삭제 시 대체 또는 사용 중단을 먼저 결정합니다. |
+| UNCHANGED | 조회한 최신 필드의 값이 모두 같습니다. |
+| INCOMPLETE | `reverify: null`인 필드의 원본을 확인할 수 없습니다. 확인된 변경은 계속 표시합니다. |
+| NO_CURRENT_RECORD | 일치하는 이력이 없거나 과거 후보만 조회했습니다. 최신 소비 여부를 확인하려면 `--artifact` 없이 다시 조회합니다. |
+
 이력은 이 명령으로 전달한 사실을 보여 줍니다. 파일을 직접 읽은 경우, 소비자의 실제 배포 여부, 소비 프로젝트 ID의 소유권은 확인하지 않습니다. 다른 환경으로 이전할 때는 이력과 서명 검증에 필요한 키를 기존 보관 정책에 따라 관리하세요.
 
 ## 저장할 파일

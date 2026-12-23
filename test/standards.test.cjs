@@ -143,6 +143,9 @@ test('소비 기록은 필드별 버전을 지키고 서명 위조와 미검증 
   const save = rule => doc('policy', 'Returns', { rule })
   write('docs.yaml', { ...read('docs.yaml'), ruleFields: ['includeLastDay'] })
   const args = ['--doc', 'Returns', '--field', 'rule.days']
+  const empty = ok('consumers', ...args).impact
+  assert.equal(empty.decision, 'NO_CURRENT_RECORD')
+  assert.deepEqual(empty.fields, [])
   const record = (id, consumer) => ok('consume', '--consumer', consumer, '--artifact', id, ...args).record
   save({ days: 3, includeLastDay: true })
   commit()
@@ -166,14 +169,29 @@ test('소비 기록은 필드별 버전을 지키고 서명 위조와 미검증 
   ok('verify', '--artifact', second)
   const next = record(second, 'app')
   assert.notEqual(next.sourceCommit, previous.sourceCommit)
-  assert.deepEqual(ok('consumers').affectedConsumers, ['batch'])
+  const changed = ok('consumers')
+  assert.deepEqual(changed.affectedConsumers, ['batch'])
+  assert.equal(changed.impact.decision, 'REVERIFY')
+  assert.deepEqual(changed.impact.fields.map(f => [f.consumer, f.field, f.reverify]).sort(), [
+    ['app', 'rule.days', false], ['batch', 'rule.days', true],
+  ])
+  const old = ok('consumers', '--artifact', first, '--consumer', 'app')
+  assert.equal(old.impact.decision, 'NO_CURRENT_RECORD')
+  assert.match(old.impact.guidance, /이전 전달/)
   const app = ok('consumers', '--consumer', 'app', ...args)
+  assert.equal(app.impact.decision, 'UNCHANGED')
+  assert.deepEqual(app.impact.fields.map(f => f.run), [next.run])
   assert.deepEqual(app.history.map(r => [r.state, r.latest]), [['SAME', true], ['CHANGED', false]])
   save({ includeLastDay: false })
   assert.equal(ok('consumers', '--artifact', first).history[0].state, 'REMOVED')
+  const removed = ok('consumers', '--consumer', 'batch').impact.fields[0]
+  assert.equal(removed.reverify, true)
+  assert.match(removed.guidance, /대체 필드/)
   write('src/policy/Returns.json', '{')
   const unavailable = bad('consumers', '--consumer', 'app')
   assert.equal(unavailable.status, 'NOT_RUN')
+  assert.equal(unavailable.impact.decision, 'INCOMPLETE')
+  assert.equal(unavailable.impact.fields[0].reverify, null)
   assert.equal(unavailable.history[1].sourceCommit, previous.sourceCommit)
   assert.equal(unavailable.history[1].state, 'UNKNOWN')
   const path = 'history/consumption/' + previous.run + '.json'
